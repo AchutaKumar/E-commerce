@@ -16,6 +16,12 @@ urlpatterns = [
     path('cart/add/', views.add_to_cart),
     path('cart/remove/', views.remove_from_cart),
     path('cart/update/', views.update_cart_quantity),
+    path('orders/', views.get_orders),
     path('orders/create/', views.create_order),
+    path('orders/track/', views.track_order),
+    path('orders/<int:pk>/', views.get_order_detail),
+    path('orders/<int:pk>/status/', views.update_order_status_view),
+    path('notifications/', views.get_notifications),
+    path('notifications/read/', views.mark_notifications_read),
     path('profile/', views.get_profile),
 ]

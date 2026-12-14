@@ -13,9 +13,8 @@ import {
     Copy,
     ShieldCheck,
     AlertCircle,
-    CheckCircle2
 } from "lucide-react";
-import { clearToken, getAccessToken } from "../utils/auth.js";
+import { clearToken, getAccessToken, authFetch } from "../utils/auth.js";
 import { apiUrl } from "../utils/api.js";
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -26,6 +25,7 @@ import "../static/Profile.css";
 
 const Profile = () => {
     const [profileData, setProfileData] = useState(null);
+    const [orders, setOrders] = useState([]);
     const [activeTab, setActiveTab] = useState("overview");
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -49,30 +49,41 @@ const Profile = () => {
     };
 
     useEffect(() => {
-        const fetchProfile = async () => {
+        const fetchProfileAndOrders = async () => {
             try {
-                const res = await fetch(apiUrl("/api/profile/"), {
-                    method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${getAccessToken()}`,
-                    },
-                });
-                const data = await res.json();
-                setProfileData(data);
-                setEditForm({
-                    username: data.username || "",
-                    email: data.email || "",
-                    phone_number: data.phone_number || ""
-                });
-                if (data && data.is_staff !== undefined) {
-                    localStorage.setItem("is_staff", data.is_staff ? "true" : "false");
+                const [profileRes, ordersRes] = await Promise.all([
+                    fetch(apiUrl("/api/profile/"), {
+                        method: "GET",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${getAccessToken()}`,
+                        },
+                    }),
+                    authFetch(apiUrl("/api/orders/")),
+                ]);
+
+                if (profileRes.ok) {
+                    const data = await profileRes.json();
+                    setProfileData(data);
+                    setEditForm({
+                        username: data.username || "",
+                        email: data.email || "",
+                        phone_number: data.phone_number || ""
+                    });
+                    if (data && data.is_staff !== undefined) {
+                        localStorage.setItem("is_staff", data.is_staff ? "true" : "false");
+                    }
+                }
+
+                if (ordersRes.ok) {
+                    const ordersData = await ordersRes.json();
+                    setOrders(Array.isArray(ordersData) ? ordersData : []);
                 }
             } catch (error) {
                 console.error("Error fetching profile:", error);
             }
         };
-        fetchProfile();
+        fetchProfileAndOrders();
 
         const syncWatchlist = () => setWatchlistCount(getWatchlist().length);
         window.addEventListener(WATCHLIST_EVENT, syncWatchlist);
@@ -173,7 +184,16 @@ const Profile = () => {
                         onClick={() => setActiveTab("support")}
                     >
                         <Package size={17} aria-hidden="true" />
-                        <span>Orders &amp; Support</span>
+                        <span>Orders &amp; Support ({orders.length})</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className="nav-btn"
+                        onClick={() => navigate("/orders")}
+                    >
+                        <Truck size={17} aria-hidden="true" />
+                        <span>Track Orders</span>
                     </button>
 
                     <button
@@ -186,14 +206,24 @@ const Profile = () => {
                     </button>
 
                     {profileData.is_staff && (
-                        <button
-                            type="button"
-                            className="nav-btn"
-                            onClick={() => navigate("/admin/add-product")}
-                        >
-                            <ShieldCheck size={17} aria-hidden="true" />
-                            <span>Add Product</span>
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                className="nav-btn"
+                                onClick={() => navigate("/admin/orders")}
+                            >
+                                <ShieldCheck size={17} aria-hidden="true" />
+                                <span>Manage Orders</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="nav-btn"
+                                onClick={() => navigate("/admin/add-product")}
+                            >
+                                <ShieldCheck size={17} aria-hidden="true" />
+                                <span>Add Product</span>
+                            </button>
+                        </>
                     )}
 
                     <div className="nav-divider" />
@@ -220,6 +250,16 @@ const Profile = () => {
                 {activeTab === "overview" ? (
                     <>
                         <div className="profile-stats-grid">
+                            <Link to="/orders" className="stat-card stat-card-link">
+                                <div className="stat-icon">
+                                    <Package size={19} aria-hidden="true" />
+                                </div>
+                                <div className="stat-info">
+                                    <h3>Total Orders</h3>
+                                    <p>{orders.length}</p>
+                                </div>
+                            </Link>
+
                             <Link to="/cart" className="stat-card stat-card-link">
                                 <div className="stat-icon">
                                     <ShoppingBag size={19} aria-hidden="true" />
@@ -239,16 +279,6 @@ const Profile = () => {
                                     <p>{watchlistCount}</p>
                                 </div>
                             </Link>
-
-                            <div className="stat-card">
-                                <div className="stat-icon">
-                                    <CheckCircle2 size={19} aria-hidden="true" />
-                                </div>
-                                <div className="stat-info">
-                                    <h3>Account Status</h3>
-                                    <p className="stat-status-text">Active</p>
-                                </div>
-                            </div>
                         </div>
 
                         <div className="profile-content-grid">
@@ -355,6 +385,16 @@ const Profile = () => {
                                     <h2>Quick Destinations</h2>
                                 </div>
                                 <div className="quick-action-grid-modern">
+                                    <Link to="/orders" className="modern-action-card">
+                                        <div className="card-icon">
+                                            <Truck size={18} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <strong>Track My Orders</strong>
+                                            <span>{orders.length} {orders.length === 1 ? "order" : "orders"} in history</span>
+                                        </div>
+                                    </Link>
+
                                     <Link to="/saved-items" className="modern-action-card">
                                         <div className="card-icon">
                                             <Heart size={18} aria-hidden="true" />
@@ -375,16 +415,6 @@ const Profile = () => {
                                         </div>
                                     </Link>
 
-                                    <Link to="/shipping-info" className="modern-action-card">
-                                        <div className="card-icon">
-                                            <Truck size={18} aria-hidden="true" />
-                                        </div>
-                                        <div>
-                                            <strong>Shipping &amp; Returns</strong>
-                                            <span>Delivery rates &amp; timelines</span>
-                                        </div>
-                                    </Link>
-
                                     <Link to="/about" className="modern-action-card">
                                         <div className="card-icon">
                                             <Info size={18} aria-hidden="true" />
@@ -402,20 +432,32 @@ const Profile = () => {
                     <div className="profile-content-grid">
                         <section className="profile-section">
                             <div className="section-header">
-                                <h2>Order Tracking &amp; Delivery</h2>
-                            </div>
-                            <p className="profile-support-copy">
-                                Once an order is placed at checkout, processing takes 1–2 business days. Shipping updates and tracking details are sent to your account email (<strong>{profileData.email}</strong>).
-                            </p>
-                            <div className="profile-support-actions">
-                                <Link to="/shipping-info" className="btn btn-secondary">
-                                    <Truck size={16} aria-hidden="true" />
-                                    <span>View Shipping Policy</span>
-                                </Link>
-                                <Link to="/" className="btn btn-primary">
-                                    <span>Continue Shopping</span>
+                                <h2>Recent Orders</h2>
+                                <Link to="/orders" className="btn btn-secondary btn-sm">
+                                    View All
                                 </Link>
                             </div>
+                            {orders.length === 0 ? (
+                                <p className="profile-support-copy">
+                                    You haven&apos;t placed any orders yet. Once you place an order, you can track every shipment step here.
+                                </p>
+                            ) : (
+                                <div className="quick-action-grid-modern">
+                                    {orders.slice(0, 4).map((order) => (
+                                        <Link key={order.id} to={`/orders/${order.id}`} className="modern-action-card">
+                                            <div className="card-icon">
+                                                <Package size={18} aria-hidden="true" />
+                                            </div>
+                                            <div>
+                                                <strong>Order #{order.id} &middot; {order.status_label}</strong>
+                                                <span>
+                                                    {order.tracking_number} &middot; ${parseFloat(order.total_amount).toFixed(2)}
+                                                </span>
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
                         </section>
 
                         <section className="profile-section">
@@ -423,7 +465,7 @@ const Profile = () => {
                                 <h2>Customer Support</h2>
                             </div>
                             <p className="profile-support-copy">
-                                Need help with a recent order, return request, or account question? Our care team responds Monday through Friday, 9am – 6pm.
+                                Status updates for your orders appear automatically in your notification bell and are also sent to <strong>{profileData.email}</strong> when configured.
                             </p>
                             <div className="profile-support-actions">
                                 <button type="button" className="btn btn-secondary" onClick={handleCopySupportEmail}>

@@ -11,7 +11,17 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 from rest_framework.test import APIClient
 
-from .models import Cart, CartItem, Category, Order, OrderItem, Product, UserProfile
+from .models import (
+	Cart,
+	CartItem,
+	Category,
+	Order,
+	OrderItem,
+	OrderNotification,
+	OrderStatusHistory,
+	Product,
+	UserProfile,
+)
 
 
 class StoreAPITests(TestCase):
@@ -337,3 +347,99 @@ class StoreAPITests(TestCase):
 			self.product.delete()
 		with self.assertRaises(ProtectedError):
 			self.category.delete()
+
+	def test_order_creation_generates_tracking_and_notification(self):
+		cart = Cart.objects.create(user=self.user)
+		CartItem.objects.create(cart=cart, product=self.product, quantity=1)
+
+		response = self.client.post(
+			'/api/orders/create/',
+			self.checkout_payload(),
+			format='json',
+		)
+		self.assertEqual(response.status_code, 201)
+		self.assertTrue(response.data['tracking_number'].startswith('LK-'))
+		self.assertEqual(response.data['status'], Order.STATUS_PENDING)
+
+		order = Order.objects.get(pk=response.data['order_id'])
+		self.assertEqual(order.status_history.count(), 1)
+		self.assertEqual(OrderNotification.objects.filter(user=self.user, order=order).count(), 1)
+
+		list_res = self.client.get('/api/orders/')
+		self.assertEqual(list_res.status_code, 200)
+		self.assertEqual(len(list_res.data), 1)
+		self.assertEqual(list_res.data[0]['tracking_number'], order.tracking_number)
+
+		track_res = self.client.get(f'/api/orders/track/?q={order.tracking_number}')
+		self.assertEqual(track_res.status_code, 200)
+		self.assertEqual(track_res.data['id'], order.pk)
+
+	def test_order_tracking_is_scoped_to_owner(self):
+		other_user = User.objects.create_user(username='other-buyer', password='password')
+		other_order = Order.objects.create(user=other_user, total_amount=Decimal('19.99'))
+
+		detail_res = self.client.get(f'/api/orders/{other_order.pk}/')
+		track_res = self.client.get(f'/api/orders/track/?q={other_order.tracking_number}')
+
+		self.assertEqual(detail_res.status_code, 404)
+		self.assertEqual(track_res.status_code, 404)
+
+	def test_admin_order_status_update_creates_history_and_unread_notification(self):
+		order = Order.objects.create(user=self.user, total_amount=Decimal('19.99'))
+
+		denied = self.client.post(
+			f'/api/orders/{order.pk}/status/',
+			{'status': Order.STATUS_SHIPPED},
+			format='json',
+		)
+		self.assertEqual(denied.status_code, 403)
+
+		admin = User.objects.create_user(username='ops-admin', password='password', is_staff=True)
+		self.client.force_authenticate(user=admin)
+		updated = self.client.post(
+			f'/api/orders/{order.pk}/status/',
+			{
+				'status': Order.STATUS_SHIPPED,
+				'note': 'Departed regional sorting center',
+				'location': 'Newark, NJ',
+				'carrier': 'LoyalKart Air',
+			},
+			format='json',
+		)
+		self.assertEqual(updated.status_code, 200)
+		self.assertEqual(updated.data['status'], Order.STATUS_SHIPPED)
+		self.assertEqual(updated.data['carrier'], 'LoyalKart Air')
+		self.assertEqual(len(updated.data['status_history']), 2)
+
+		self.client.force_authenticate(user=self.user)
+		notif_res = self.client.get('/api/notifications/')
+		self.assertEqual(notif_res.status_code, 200)
+		self.assertEqual(notif_res.data['unread_count'], 2)
+		self.assertEqual(notif_res.data['notifications'][0]['status'], Order.STATUS_SHIPPED)
+		self.assertIn('Newark, NJ', notif_res.data['notifications'][0]['message'])
+
+		read_one = self.client.post(
+			'/api/notifications/read/',
+			{'notification_id': notif_res.data['notifications'][0]['id']},
+			format='json',
+		)
+		self.assertEqual(read_one.status_code, 200)
+		self.assertEqual(read_one.data['unread_count'], 1)
+
+		read_all = self.client.post('/api/notifications/read/', {}, format='json')
+		self.assertEqual(read_all.status_code, 200)
+		self.assertEqual(read_all.data['unread_count'], 0)
+
+	def test_direct_order_status_save_signal_notifies_customer(self):
+		order = Order.objects.create(user=self.user, total_amount=Decimal('19.99'))
+		order.status = Order.STATUS_DELIVERED
+		order.save()
+
+		self.assertEqual(
+			OrderStatusHistory.objects.filter(order=order, status=Order.STATUS_DELIVERED).count(),
+			1,
+		)
+		self.assertEqual(
+			OrderNotification.objects.filter(user=self.user, order=order, status=Order.STATUS_DELIVERED).count(),
+			1,
+		)

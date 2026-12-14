@@ -10,16 +10,19 @@ import SignupPage from "./pages/SignupPage";
 import PrivateRouter from "./components/PrivateRouter";
 import AdminRouter from "./components/AdminRouter";
 import AdminAddProduct from "./pages/AdminAddProduct";
+import AdminOrders from "./pages/AdminOrders";
 import AdminLogin from "./pages/AdminLogin";
 import ScrollToTop from "./components/ScrollToTop";
 import './static/App.css';
 import Profile from "./pages/Profile";
+import OrderTracking from "./pages/OrderTracking";
 import About from "./pages/About";
 import ShippingInfo from "./pages/ShippingInfo";
 import SavedItems from "./pages/SavedItems";
 import NotFound from "./pages/NotFound";
 import { CartProvider } from "./context/CardContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
+import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { useEffect } from "react";
 import { getAccessToken, clearToken } from "./utils/auth";
 import { apiUrl } from "./utils/api";
@@ -55,37 +58,42 @@ const App = () => {
     <Router>
       <ToastProvider>
         <ScrollToTop />
-        <CartProvider>
-          <div className="app-shell">
-            <a href="#main-content" className="skip-link">Skip to main content</a>
-            <NavBar />
-            <main id="main-content" className="app-main">
-              <Routes>
-                <Route path="/" element={<ProductList />} />
-                <Route path="/products/:id" element={<ProductDetail />} />
-                <Route path="/about" element={<About />} />
-                <Route path="/shipping-info" element={<ShippingInfo />} />
-                <Route path="/saved-items" element={<SavedItems />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<SignupPage />} />
+        <NotificationProvider>
+          <CartProvider>
+            <div className="app-shell">
+              <a href="#main-content" className="skip-link">Skip to main content</a>
+              <NavBar />
+              <main id="main-content" className="app-main">
+                <Routes>
+                  <Route path="/" element={<ProductList />} />
+                  <Route path="/products/:id" element={<ProductDetail />} />
+                  <Route path="/about" element={<About />} />
+                  <Route path="/shipping-info" element={<ShippingInfo />} />
+                  <Route path="/saved-items" element={<SavedItems />} />
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/register" element={<SignupPage />} />
 
-                <Route element={<PrivateRouter />}>
-                  <Route path="/cart" element={<CartPage />} />
-                  <Route path="/checkout" element={<CheakoutPage />} />
-                  <Route path="/profile" element={<Profile />} />
-                </Route>
+                  <Route element={<PrivateRouter />}>
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/checkout" element={<CheakoutPage />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/orders" element={<OrderTracking />} />
+                    <Route path="/orders/:id" element={<OrderTracking />} />
+                  </Route>
 
-                <Route element={<AdminRouter />}>
-                  <Route path="/admin/add-product" element={<AdminAddProduct />} />
-                </Route>
-                <Route path="/admin/login" element={<AdminLogin />} />
+                  <Route element={<AdminRouter />}>
+                    <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                    <Route path="/admin/orders" element={<AdminOrders />} />
+                  </Route>
+                  <Route path="/admin/login" element={<AdminLogin />} />
 
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </main>
-            <Footer />
-          </div>
-        </CartProvider>
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </main>
+              <Footer />
+            </div>
+          </CartProvider>
+        </NotificationProvider>
       </ToastProvider>
     </Router>
   );

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, PlusSquare, UploadCloud, X, CheckCircle2, AlertCircle, Package } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, PlusSquare, UploadCloud, X, CheckCircle2, AlertCircle, Package, Truck } from "lucide-react";
 import { authFetch } from "../utils/auth";
 import { apiUrl } from "../utils/api";
 import { useToast } from "../context/ToastContext";
@@ -140,6 +140,11 @@ const AdminAddProduct = () => {
                         <ArrowLeft size={16} aria-hidden="true" />
                         <span>Back</span>
                     </button>
+
+                    <Link to="/admin/orders" className="btn btn-secondary btn-sm">
+                        <Truck size={14} aria-hidden="true" />
+                        <span>Manage Orders</span>
+                    </Link>
                 </div>
 
                 <div className="admin-workspace-grid">

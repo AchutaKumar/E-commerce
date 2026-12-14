@@ -1,8 +1,18 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Lock, ShoppingBag, Banknote, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+    ArrowLeft,
+    Lock,
+    ShoppingBag,
+    Banknote,
+    CreditCard,
+    CheckCircle2,
+    AlertCircle,
+    Truck,
+} from "lucide-react";
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import { useNotifications } from "../context/NotificationContext.jsx";
 import { authFetch } from "../utils/auth.js";
 import { apiUrl } from "../utils/api.js";
 import { usePageTitle } from "../utils/usePageTitle.js";
@@ -13,6 +23,7 @@ function CheakoutPage() {
     const navigate = useNavigate();
     const { cartItems, total, clearCart } = useCart();
     const { showToast } = useToast();
+    const { refreshNotifications } = useNotifications();
 
     usePageTitle("Secure Checkout");
 
@@ -25,7 +36,7 @@ function CheakoutPage() {
 
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState(null);
-    const [orderSuccess, setOrderSuccess] = useState(false);
+    const [confirmedOrder, setConfirmedOrder] = useState(null);
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
@@ -45,13 +56,14 @@ function CheakoutPage() {
 
             const data = await res.json();
             if (res.ok) {
-                setOrderSuccess(true);
-                setMessage({ text: "Order placed successfully! Redirecting to the shop…", type: "success" });
-                showToast("Order placed successfully! Thank you for shopping with LoyalKart.", "success");
-                setTimeout(() => {
-                    clearCart();
-                    navigate("/");
-                }, 1500);
+                setConfirmedOrder(data);
+                clearCart();
+                showToast(
+                    `Order #${data.order_id} placed (${data.tracking_number || "Order Placed"}).`,
+                    "success",
+                    4500
+                );
+                await refreshNotifications({ announceNew: false });
             } else {
                 const errText =
                     data.error ||
@@ -67,7 +79,61 @@ function CheakoutPage() {
         }
     };
 
-    if (cartItems.length === 0 && !orderSuccess) {
+    if (confirmedOrder) {
+        return (
+            <div className="checkout-page-wrapper">
+                <div className="checkout-steps-bar">
+                    <div className="checkout-steps" aria-label="Checkout progress">
+                        <span className="step-item completed">1. Bag</span>
+                        <span className="step-sep" aria-hidden="true">/</span>
+                        <span className="step-item completed">2. Shipping &amp; Payment</span>
+                        <span className="step-sep" aria-hidden="true">/</span>
+                        <span className="step-item active">3. Confirmation</span>
+                    </div>
+                </div>
+
+                <div className="empty-state-panel checkout-confirmed-card">
+                    <div className="empty-state-icon confirmed-icon">
+                        <CheckCircle2 size={28} />
+                    </div>
+                    <p className="confirmed-kicker">ORDER CONFIRMED</p>
+                    <h2>Thank you for your order!</h2>
+                    <p>
+                        {confirmedOrder.order_id ? (
+                            <>
+                                Order <strong>#{confirmedOrder.order_id}</strong> is now{" "}
+                            </>
+                        ) : (
+                            <>Your order is now </>
+                        )}
+                        <strong>{confirmedOrder.status_label || "Order Placed"}</strong>. You will receive status updates in your notification bell as it moves toward delivery.
+                    </p>
+
+                    {confirmedOrder.tracking_number && (
+                        <div className="confirmed-tracking-box">
+                            <span>Tracking Number</span>
+                            <strong>{confirmedOrder.tracking_number}</strong>
+                        </div>
+                    )}
+
+                    <div className="confirmed-actions">
+                        <Link
+                            to={confirmedOrder.order_id ? `/orders/${confirmedOrder.order_id}` : "/orders"}
+                            className="btn btn-primary btn-lg"
+                        >
+                            <Truck size={16} aria-hidden="true" />
+                            <span>Track Your Order</span>
+                        </Link>
+                        <Link to="/" className="btn btn-secondary btn-lg">
+                            Continue Shopping
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (cartItems.length === 0) {
         return (
             <div className="checkout-page-wrapper">
                 <div className="empty-state-panel">
@@ -95,9 +161,9 @@ function CheakoutPage() {
                 <div className="checkout-steps" aria-label="Checkout progress">
                     <span className="step-item completed">1. Bag</span>
                     <span className="step-sep" aria-hidden="true">/</span>
-                    <span className={`step-item ${orderSuccess ? "completed" : "active"}`}>2. Shipping &amp; Payment</span>
+                    <span className="step-item active">2. Shipping &amp; Payment</span>
                     <span className="step-sep" aria-hidden="true">/</span>
-                    <span className={`step-item ${orderSuccess ? "active" : ""}`}>3. Confirmation</span>
+                    <span className="step-item">3. Confirmation</span>
                 </div>
             </div>
 
@@ -210,9 +276,9 @@ function CheakoutPage() {
                                 <button
                                     type="submit"
                                     className="btn btn-primary btn-lg btn-full"
-                                    disabled={loading || orderSuccess}
+                                    disabled={loading}
                                 >
-                                    {loading ? "Placing Order…" : orderSuccess ? "Order Confirmed" : `Confirm & Place Order · $${total.toFixed(2)}`}
+                                    {loading ? "Placing Order…" : `Confirm & Place Order · $${total.toFixed(2)}`}
                                 </button>
                             </div>
                         </form>

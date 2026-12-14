@@ -1,8 +1,45 @@
 from django.contrib import admin
-from .models import Category, Product, UserProfile, Order, OrderItem
+from .models import (
+    Category,
+    Order,
+    OrderItem,
+    OrderNotification,
+    OrderStatusHistory,
+    Product,
+    UserProfile,
+)
+
+
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    readonly_fields = ('product', 'quantity', 'price')
+
+
+class OrderStatusHistoryInline(admin.TabularInline):
+    model = OrderStatusHistory
+    extra = 0
+    readonly_fields = ('created_at',)
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = ('id', 'tracking_number', 'user', 'status', 'total_amount', 'payment_method', 'created_at')
+    list_filter = ('status', 'payment_method', 'created_at')
+    search_fields = ('id', 'tracking_number', 'shipping_name', 'user__username')
+    readonly_fields = ('created_at', 'updated_at')
+    inlines = [OrderItemInline, OrderStatusHistoryInline]
+
+
+@admin.register(OrderNotification)
+class OrderNotificationAdmin(admin.ModelAdmin):
+    list_display = ('id', 'user', 'order', 'status', 'title', 'is_read', 'created_at')
+    list_filter = ('status', 'is_read')
+    search_fields = ('title', 'message', 'user__username', 'order__tracking_number')
+
 
 admin.site.register(Category)
 admin.site.register(Product)
 admin.site.register(UserProfile)
-admin.site.register(Order)
 admin.site.register(OrderItem)
+admin.site.register(OrderStatusHistory)

@@ -1,15 +1,42 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router-dom";
-import { Search, ShoppingBag, User, X, ArrowLeft, LogOut, ShieldCheck } from "lucide-react";
+import {
+    Search,
+    ShoppingBag,
+    User,
+    X,
+    ArrowLeft,
+    LogOut,
+    ShieldCheck,
+    Bell,
+    CheckCheck,
+    Package,
+} from "lucide-react";
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import { useNotifications } from "../context/NotificationContext.jsx";
 import { clearToken, isAuthenticated, isAdminUser } from "../utils/auth.js";
 import { getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist.js";
 import "../static/NavBar.css";
 
+const formatShortTime = (iso) => {
+    if (!iso) return "";
+    try {
+        return new Date(iso).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        });
+    } catch {
+        return "";
+    }
+};
+
 const NavBar = () => {
     const { cartItems, clearCart } = useCart();
     const { showToast } = useToast();
+    const { notifications, unreadCount, markAsRead, markAllRead } = useNotifications();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const urlQuery = searchParams.get("q") || "";
@@ -17,8 +44,10 @@ const NavBar = () => {
     const [searchQuery, setSearchQuery] = useState(urlQuery);
     const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
     const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+    const [isNotifOpen, setIsNotifOpen] = useState(false);
     const [watchlistCount, setWatchlistCount] = useState(() => getWatchlist().length);
     const searchInputRef = useRef(null);
+    const notifRef = useRef(null);
 
     if (urlQuery !== prevUrlQuery) {
         setPrevUrlQuery(urlQuery);
@@ -41,6 +70,29 @@ const NavBar = () => {
         };
     }, []);
 
+    useEffect(() => {
+        if (!isNotifOpen) return;
+        const handleClickOutside = (e) => {
+            if (notifRef.current && !notifRef.current.contains(e.target)) {
+                setIsNotifOpen(false);
+            }
+        };
+        const handleEscape = (e) => {
+            if (e.key === "Escape") setIsNotifOpen(false);
+        };
+        const handleRouteChange = () => {
+            setIsNotifOpen(false);
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+        window.addEventListener("hashchange", handleRouteChange);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+            window.removeEventListener("hashchange", handleRouteChange);
+        };
+    }, [isNotifOpen]);
+
     const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
     const isLoggedIn = isAuthenticated();
     const isAdmin = isAdminUser();
@@ -48,6 +100,7 @@ const NavBar = () => {
     const handleLogout = () => {
         clearToken();
         clearCart();
+        setIsNotifOpen(false);
         showToast("Signed out successfully.", "info");
         navigate("/login");
     };
@@ -69,6 +122,14 @@ const NavBar = () => {
             navigate("/");
         }
         searchInputRef.current?.focus();
+    };
+
+    const handleNotificationClick = async (notif) => {
+        if (!notif.is_read) {
+            await markAsRead(notif.id);
+        }
+        setIsNotifOpen(false);
+        navigate(`/orders/${notif.order_id}`);
     };
 
     return (
@@ -94,6 +155,11 @@ const NavBar = () => {
                             </span>
                         )}
                     </NavLink>
+                    {isLoggedIn && (
+                        <NavLink to="/orders" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                            Orders
+                        </NavLink>
+                    )}
                     <NavLink to="/shipping-info" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
                         Shipping
                     </NavLink>
@@ -159,6 +225,72 @@ const NavBar = () => {
 
                     {isLoggedIn ? (
                         <>
+                            <div className="navbar-notif-wrap" ref={notifRef}>
+                                <button
+                                    type="button"
+                                    className={`navbar-icon-btn ${isNotifOpen ? "is-open" : ""}`}
+                                    onClick={() => setIsNotifOpen((prev) => !prev)}
+                                    aria-label={`Order notifications, ${unreadCount} unread`}
+                                    aria-expanded={isNotifOpen}
+                                    title="Order Status Notifications"
+                                >
+                                    <Bell size={18} />
+                                    {unreadCount > 0 && (
+                                        <span className="navbar-cart-badge">{unreadCount}</span>
+                                    )}
+                                </button>
+
+                                {isNotifOpen && (
+                                    <div className="notif-dropdown" role="dialog" aria-label="Order status notifications">
+                                        <div className="notif-dropdown-header">
+                                            <strong>Order Updates</strong>
+                                            {unreadCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className="notif-mark-all-btn"
+                                                    onClick={markAllRead}
+                                                >
+                                                    <CheckCheck size={14} aria-hidden="true" />
+                                                    <span>Mark all read</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {notifications.length === 0 ? (
+                                            <div className="notif-empty-state">
+                                                <Package size={22} aria-hidden="true" />
+                                                <p>No order status notifications yet.</p>
+                                            </div>
+                                        ) : (
+                                            <ul className="notif-list">
+                                                {notifications.slice(0, 8).map((notif) => (
+                                                    <li key={notif.id}>
+                                                        <button
+                                                            type="button"
+                                                            className={`notif-item-btn ${!notif.is_read ? "is-unread" : ""}`}
+                                                            onClick={() => handleNotificationClick(notif)}
+                                                        >
+                                                            <div className="notif-item-top">
+                                                                <strong>{notif.title}</strong>
+                                                                {!notif.is_read && <span className="notif-unread-dot" aria-label="Unread" />}
+                                                            </div>
+                                                            <p>{notif.message}</p>
+                                                            <span className="notif-item-time">{formatShortTime(notif.created_at)}</span>
+                                                        </button>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+
+                                        <div className="notif-dropdown-footer">
+                                            <Link to="/orders" onClick={() => setIsNotifOpen(false)}>
+                                                View all orders &amp; tracking &rarr;
+                                            </Link>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
                             <Link
                                 to="/cart"
                                 className="navbar-icon-btn navbar-cart"
@@ -173,9 +305,9 @@ const NavBar = () => {
 
                             {isAdmin && (
                                 <Link
-                                    to="/admin/add-product"
+                                    to="/admin/orders"
                                     className="navbar-btn-ghost navbar-admin-link"
-                                    title="Admin Inventory"
+                                    title="Manage Store Orders & Inventory"
                                 >
                                     <ShieldCheck size={15} aria-hidden="true" />
                                     <span>Admin</span>

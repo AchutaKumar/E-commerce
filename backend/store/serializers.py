@@ -8,33 +8,48 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import Cart, CartItem, Category, Product, UserProfile
+from .models import (
+    Cart,
+    CartItem,
+    Category,
+    Order,
+    OrderItem,
+    OrderNotification,
+    OrderStatusHistory,
+    Product,
+    UserProfile,
+)
+
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
         fields = '__all__'
 
+
 class ProductSerializer(serializers.ModelSerializer):
-    category = CategorySerializer(read_only = True)
+    category = CategorySerializer(read_only=True)
     image = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = "__all__"
-    
+
     def get_image(self, obj):
         if obj.image:
             return obj.image.url if hasattr(obj.image, 'url') else str(obj.image)
         return None
 
+
 class CartItemSerializer(serializers.ModelSerializer):
-    product_name = serializers.CharField(source = 'product.name', read_only = True)
-    product_price = serializers.DecimalField(source = 'product.price', max_digits=10, decimal_places=2, read_only = True)
-    product_image = serializers.ImageField(source = 'product.image', read_only = True)
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_price = serializers.DecimalField(source='product.price', max_digits=10, decimal_places=2, read_only=True)
+    product_image = serializers.ImageField(source='product.image', read_only=True)
+
     class Meta:
         model = CartItem
         fields = ['id', 'product', 'quantity', 'product_name', 'product_price', 'product_image']
+
 
 class CartSerializer(serializers.ModelSerializer):
     item = CartItemSerializer(many=True, read_only=True)
@@ -44,10 +59,12 @@ class CartSerializer(serializers.ModelSerializer):
         model = Cart
         fields = ['id', 'user', 'created_at', 'item', 'total']
 
+
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email']
+
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     email = serializers.EmailField()
@@ -59,7 +76,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = [ 'username', 'email', 'password' ,'password2', 'phone_number']
+        fields = ['username', 'email', 'password', 'password2', 'phone_number']
 
     def validate(self, data):
         if data.get('password') != data.get('password2'):
@@ -69,13 +86,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             validate_password(data['password'])
         except DjangoValidationError as error:
             raise serializers.ValidationError({'password': error.messages}) from error
-            
+
         email = data.get('email')
         if email and User.objects.filter(email=email).exists():
             raise serializers.ValidationError({"email": "Email is already registered."})
-            
+
         return data
-    
+
     def create(self, validated_data):
         phone_number = validated_data.pop('phone_number', '')
         validated_data.pop('password2')
@@ -83,6 +100,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             user = User.objects.create_user(**validated_data)
             UserProfile.objects.create(user=user, phone_number=phone_number)
         return user
+
 
 class UserProfileSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField(read_only=True)
@@ -92,7 +110,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         allow_blank=True,
         max_length=20,
     )
-    
+
     class Meta:
         model = User
         fields = ['username', 'email', 'is_staff', 'phone_number']
@@ -147,6 +165,88 @@ class CheckoutSerializer(serializers.Serializer):
         return phone
 
 
+class OrderItemDetailSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_image = serializers.SerializerMethodField()
+    subtotal = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrderItem
+        fields = ['id', 'product', 'product_name', 'product_image', 'quantity', 'price', 'subtotal']
+
+    def get_product_image(self, obj):
+        if obj.product and obj.product.image:
+            return obj.product.image.url if hasattr(obj.product.image, 'url') else str(obj.product.image)
+        return None
+
+    def get_subtotal(self, obj):
+        return f"{(obj.price * obj.quantity):.2f}"
+
+
+class OrderStatusHistorySerializer(serializers.ModelSerializer):
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = OrderStatusHistory
+        fields = ['id', 'status', 'status_label', 'note', 'location', 'created_at']
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+    items = OrderItemDetailSerializer(source='item', many=True, read_only=True)
+    status_history = OrderStatusHistorySerializer(many=True, read_only=True)
+    customer_username = serializers.CharField(source='user.username', read_only=True, default='')
+
+    class Meta:
+        model = Order
+        fields = [
+            'id',
+            'tracking_number',
+            'status',
+            'status_label',
+            'carrier',
+            'estimated_delivery',
+            'total_amount',
+            'shipping_name',
+            'shipping_address',
+            'phone_number',
+            'payment_method',
+            'customer_username',
+            'created_at',
+            'updated_at',
+            'items',
+            'status_history',
+        ]
+
+
+class OrderStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Order.STATUS_CHOICES)
+    note = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+    location = serializers.CharField(max_length=120, required=False, allow_blank=True, default='')
+    carrier = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    estimated_delivery = serializers.DateField(required=False, allow_null=True)
+
+
+class OrderNotificationSerializer(serializers.ModelSerializer):
+    order_id = serializers.IntegerField(source='order.pk', read_only=True)
+    tracking_number = serializers.CharField(source='order.tracking_number', read_only=True)
+    status_label = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = OrderNotification
+        fields = [
+            'id',
+            'order_id',
+            'tracking_number',
+            'status',
+            'status_label',
+            'title',
+            'message',
+            'is_read',
+            'created_at',
+        ]
+
+
 class ProductCreateSerializer(serializers.ModelSerializer):
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
     price = serializers.DecimalField(
@@ -164,6 +264,7 @@ class ProductCreateSerializer(serializers.ModelSerializer):
         if image and image.size > 10 * 1024 * 1024:
             raise serializers.ValidationError('Image must be 10 MB or smaller.')
         return image
+
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
