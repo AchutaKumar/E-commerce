@@ -12,6 +12,7 @@ import {
     Mail,
     Copy,
     ShieldCheck,
+    Store,
     AlertCircle,
 } from "lucide-react";
 import { clearToken, getAccessToken, authFetch } from "../utils/auth.js";
@@ -194,6 +195,15 @@ const Profile = () => {
                     >
                         <Truck size={17} aria-hidden="true" />
                         <span>Track Orders</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className="nav-btn"
+                        onClick={() => navigate("/seller")}
+                    >
+                        <Store size={17} aria-hidden="true" />
+                        <span>Seller Hub</span>
                     </button>
 
                     <button

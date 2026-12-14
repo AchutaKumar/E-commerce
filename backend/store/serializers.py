@@ -30,15 +30,39 @@ class CategorySerializer(serializers.ModelSerializer):
 class ProductSerializer(serializers.ModelSerializer):
     category = CategorySerializer(read_only=True)
     image = serializers.SerializerMethodField()
+    seller_username = serializers.SerializerMethodField()
+    seller_store_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
-        fields = "__all__"
+        fields = [
+            'id',
+            'category',
+            'seller',
+            'seller_username',
+            'seller_store_name',
+            'name',
+            'description',
+            'price',
+            'image',
+            'created_at',
+        ]
 
     def get_image(self, obj):
         if obj.image:
             return obj.image.url if hasattr(obj.image, 'url') else str(obj.image)
         return None
+
+    def get_seller_username(self, obj):
+        return obj.seller.username if obj.seller_id else ''
+
+    def get_seller_store_name(self, obj):
+        if not obj.seller_id:
+            return ''
+        profile = getattr(obj.seller, 'userprofile', None)
+        if profile and profile.store_name:
+            return profile.store_name
+        return obj.seller.username
 
 
 class CartItemSerializer(serializers.ModelSerializer):
@@ -104,6 +128,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
 class UserProfileSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField(read_only=True)
+    is_seller = serializers.BooleanField(source='userprofile.is_seller', read_only=True)
+    store_name = serializers.CharField(
+        source='userprofile.store_name',
+        required=False,
+        allow_blank=True,
+        max_length=120,
+    )
     phone_number = serializers.CharField(
         source='userprofile.phone_number',
         required=False,
@@ -113,21 +144,28 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'is_staff', 'phone_number']
+        fields = ['username', 'email', 'is_staff', 'is_seller', 'store_name', 'phone_number']
 
     def update(self, instance, validated_data):
         profile_data = validated_data.pop('userprofile', {})
-        phone_number = profile_data.get('phone_number')
 
         with transaction.atomic():
             for field, value in validated_data.items():
                 setattr(instance, field, value)
             instance.save()
 
-            if phone_number is not None:
+            if profile_data:
                 profile, _ = UserProfile.objects.get_or_create(user=instance)
-                profile.phone_number = phone_number
-                profile.save(update_fields=['phone_number'])
+                updated_fields = []
+                if 'phone_number' in profile_data:
+                    profile.phone_number = profile_data['phone_number']
+                    updated_fields.append('phone_number')
+                if 'store_name' in profile_data:
+                    profile.store_name = profile_data['store_name'].strip()
+                    profile.is_seller = True
+                    updated_fields.extend(['store_name', 'is_seller'])
+                if updated_fields:
+                    profile.save(update_fields=updated_fields)
 
         return instance
 
@@ -247,6 +285,30 @@ class OrderNotificationSerializer(serializers.ModelSerializer):
         ]
 
 
+class SellerOrderSerializer(OrderSerializer):
+    seller_items = serializers.SerializerMethodField()
+    seller_subtotal = serializers.SerializerMethodField()
+
+    class Meta(OrderSerializer.Meta):
+        fields = OrderSerializer.Meta.fields + ['seller_items', 'seller_subtotal']
+
+    def _filtered_items(self, obj):
+        seller = self.context.get('seller')
+        if seller is None:
+            return list(obj.item.all())
+        return [item for item in obj.item.all() if item.product.seller_id == seller.id]
+
+    def get_seller_items(self, obj):
+        return OrderItemDetailSerializer(self._filtered_items(obj), many=True).data
+
+    def get_seller_subtotal(self, obj):
+        total = sum(
+            (item.price * item.quantity for item in self._filtered_items(obj)),
+            Decimal('0.00'),
+        )
+        return f'{total:.2f}'
+
+
 class ProductCreateSerializer(serializers.ModelSerializer):
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
     price = serializers.DecimalField(
@@ -264,6 +326,10 @@ class ProductCreateSerializer(serializers.ModelSerializer):
         if image and image.size > 10 * 1024 * 1024:
             raise serializers.ValidationError('Image must be 10 MB or smaller.')
         return image
+
+
+class ProductUpdateSerializer(ProductCreateSerializer):
+    pass
 
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):

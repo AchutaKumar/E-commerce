@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny, IsAdminUser
 from django.contrib.auth.models import User
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -39,6 +39,8 @@ from .serializers import (
     OrderStatusUpdateSerializer,
     ProductCreateSerializer,
     ProductSerializer,
+    ProductUpdateSerializer,
+    SellerOrderSerializer,
     UserProfileSerializer,
     UserRegistrationSerializer,
     UserSerializer,
@@ -60,7 +62,7 @@ def get_products(req):
     query = req.GET.get('q', '')
     category_id = req.GET.get('category', 'All')
 
-    products = Product.objects.select_related('category').all()
+    products = Product.objects.select_related('category', 'seller', 'seller__userprofile').all()
 
     if query:
         products = products.filter(
@@ -84,7 +86,7 @@ def get_products(req):
 @api_view(['GET'])
 def get_product(req, pk):
     try:
-        product = Product.objects.select_related('category').get(id=pk)
+        product = Product.objects.select_related('category', 'seller', 'seller__userprofile').get(id=pk)
         serializer = ProductSerializer(product, context={'request': req})
         return Response(serializer.data)
     except Product.DoesNotExist:
@@ -439,16 +441,14 @@ def get_profile(req):
     return Response(UserProfileSerializer(user).data)
 
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated, IsAdminUser])
-def create_product(req):
-    input_serializer = ProductCreateSerializer(data=req.data)
+def _save_product_from_request(req, serializer_cls, instance=None, partial=False, save_kwargs=None):
+    input_serializer = serializer_cls(instance=instance, data=req.data, partial=partial)
     if not input_serializer.is_valid():
         first_error = next(iter(input_serializer.errors.values()))[0]
-        return Response({'error': str(first_error)}, status=status.HTTP_400_BAD_REQUEST)
+        return None, Response({'error': str(first_error)}, status=status.HTTP_400_BAD_REQUEST)
 
     if req.FILES.get('image') and not settings.CLOUDINARY_URL:
-        return Response(
+        return None, Response(
             {
                 'error': (
                     'Image uploads require persistent storage. Configure '
@@ -458,24 +458,218 @@ def create_product(req):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    action_verb = 'update' if instance is not None else 'create'
     try:
-        product = input_serializer.save()
+        product = input_serializer.save(**(save_kwargs or {}))
     except DatabaseError:
-        logger.exception('Database error while creating product for user_id=%s', req.user.pk)
-        return Response(
-            {'error': 'Unable to create product. Please try again.'},
+        logger.exception('Database error while attempting to %s product for user_id=%s', action_verb, req.user.pk)
+        return None, Response(
+            {'error': f'Unable to {action_verb} product. Please try again.'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
     except (CloudinaryError, OSError, RequestException):
-        logger.exception('Image storage error while creating product for user_id=%s', req.user.pk)
-        return Response(
+        logger.exception('Image storage error while attempting to %s product for user_id=%s', action_verb, req.user.pk)
+        return None, Response(
             {'error': 'Unable to store the product image. Please try again.'},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    return product, None
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsAdminUser])
+def create_product(req):
+    product, error_response = _save_product_from_request(req, ProductCreateSerializer)
+    if error_response is not None:
+        return error_response
+
     return Response(
         ProductSerializer(product, context={'request': req}).data,
         status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def seller_products(req):
+    profile, _ = UserProfile.objects.get_or_create(user=req.user)
+
+    if req.method == 'POST':
+        product, error_response = _save_product_from_request(
+            req,
+            ProductCreateSerializer,
+            save_kwargs={'seller': req.user},
+        )
+        if error_response is not None:
+            return error_response
+
+        if not profile.is_seller:
+            profile.is_seller = True
+            profile.save(update_fields=['is_seller'])
+
+        return Response(
+            ProductSerializer(product, context={'request': req}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    products = (
+        Product.objects.select_related('category', 'seller', 'seller__userprofile')
+        .filter(seller=req.user)
+        .order_by('-created_at', '-id')
+    )
+    seller_order_qs = (
+        Order.objects.filter(item__product__seller=req.user)
+        .prefetch_related('item__product')
+        .distinct()
+    )
+    total_revenue = Decimal('0.00')
+    pending_orders = 0
+    for order in seller_order_qs:
+        if order.status not in (Order.STATUS_DELIVERED, Order.STATUS_CANCELLED):
+            pending_orders += 1
+        if order.status != Order.STATUS_CANCELLED:
+            for item in order.item.all():
+                if item.product.seller_id == req.user.pk:
+                    total_revenue += item.price * item.quantity
+
+    return Response({
+        'store_name': profile.store_name or req.user.username,
+        'is_seller': profile.is_seller,
+        'stats': {
+            'total_products': products.count(),
+            'total_orders': seller_order_qs.count(),
+            'active_orders': pending_orders,
+            'total_revenue': f'{total_revenue:.2f}',
+        },
+        'products': ProductSerializer(products, many=True, context={'request': req}).data,
+    })
+
+
+@api_view(['GET', 'PATCH', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def seller_product_detail(req, pk):
+    product = (
+        Product.objects.select_related('category', 'seller', 'seller__userprofile')
+        .filter(pk=pk, seller=req.user)
+        .first()
+    )
+    if product is None:
+        return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if req.method == 'GET':
+        return Response(ProductSerializer(product, context={'request': req}).data)
+
+    if req.method == 'DELETE':
+        try:
+            product.delete()
+        except ProtectedError:
+            return Response(
+                {'error': 'Cannot delete a product with existing customer orders. Edit its details instead.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    updated_product, error_response = _save_product_from_request(
+        req,
+        ProductUpdateSerializer,
+        instance=product,
+        partial=(req.method == 'PATCH'),
+    )
+    if error_response is not None:
+        return error_response
+
+    return Response(ProductSerializer(updated_product, context={'request': req}).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def seller_orders(req):
+    orders_qs = (
+        Order.objects.select_related('user')
+        .prefetch_related('item__product', 'status_history')
+        .filter(item__product__seller=req.user)
+        .distinct()
+    )
+
+    status_filter = req.GET.get('status', '').strip()
+    if status_filter and status_filter != 'all':
+        orders_qs = orders_qs.filter(status=status_filter)
+
+    search_query = req.GET.get('q', '').strip()
+    if search_query:
+        q_filter = (
+            Q(tracking_number__icontains=search_query)
+            | Q(shipping_name__icontains=search_query)
+            | Q(user__username__icontains=search_query)
+            | Q(item__product__name__icontains=search_query)
+        )
+        cleaned_id = search_query.lstrip('#')
+        if cleaned_id.isdigit():
+            q_filter |= Q(pk=int(cleaned_id))
+        orders_qs = orders_qs.filter(q_filter).distinct()
+
+    orders_list = list(orders_qs.order_by('-created_at', '-id'))
+    repaired_ids = [
+        o.pk
+        for o in orders_list
+        if (not o.tracking_number or not o.status_history.all()) and ensure_order_tracking(o)
+    ]
+    if repaired_ids:
+        refreshed = {
+            o.pk: o
+            for o in Order.objects.select_related('user')
+            .prefetch_related('item__product', 'status_history')
+            .filter(pk__in=repaired_ids)
+        }
+        orders_list = [refreshed.get(o.pk, o) for o in orders_list]
+
+    serializer = SellerOrderSerializer(
+        orders_list,
+        many=True,
+        context={'seller': req.user, 'request': req},
+    )
+    return Response(serializer.data)
+
+
+@api_view(['POST', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def seller_update_order_status(req, pk):
+    order = (
+        Order.objects.filter(pk=pk, item__product__seller=req.user)
+        .distinct()
+        .first()
+    )
+    if order is None:
+        return Response(
+            {'error': 'Order not found for your seller products.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    serializer = OrderStatusUpdateSerializer(data=req.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    data = serializer.validated_data
+    with transaction.atomic():
+        update_order_status(
+            order,
+            new_status=data['status'],
+            note=data.get('note', ''),
+            location=data.get('location', ''),
+            carrier=data.get('carrier'),
+            estimated_delivery=data.get('estimated_delivery'),
+        )
+        updated_order = Order.objects.select_related('user').prefetch_related(
+            'item__product',
+            'status_history',
+        ).get(pk=order.pk)
+
+    return Response(
+        SellerOrderSerializer(
+            updated_order,
+            context={'seller': req.user, 'request': req},
+        ).data
     )
 
 

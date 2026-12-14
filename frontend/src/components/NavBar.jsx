@@ -156,9 +156,14 @@ const NavBar = () => {
                         )}
                     </NavLink>
                     {isLoggedIn && (
-                        <NavLink to="/orders" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                            Orders
-                        </NavLink>
+                        <>
+                            <NavLink to="/orders" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                                Orders
+                            </NavLink>
+                            <NavLink to="/seller" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                                Seller
+                            </NavLink>
+                        </>
                     )}
                     <NavLink to="/shipping-info" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
                         Shipping

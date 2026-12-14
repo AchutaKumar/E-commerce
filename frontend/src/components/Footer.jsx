@@ -71,6 +71,7 @@ export default function Footer() {
           <h4>Customer Care</h4>
           <ul>
             <li><Link to="/orders">Track Orders</Link></li>
+            <li><Link to="/seller">Seller Hub</Link></li>
             <li><Link to="/shipping-info">Shipping &amp; Delivery</Link></li>
             <li><Link to="/profile">My Account</Link></li>
             <li><Link to="/about">Our Story &amp; Quality</Link></li>

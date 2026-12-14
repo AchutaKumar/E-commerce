@@ -443,3 +443,124 @@ class StoreAPITests(TestCase):
 			OrderNotification.objects.filter(user=self.user, order=order, status=Order.STATUS_DELIVERED).count(),
 			1,
 		)
+
+	def test_seller_can_upload_and_update_own_product(self):
+		seller = User.objects.create_user(username='craft-seller', password='password')
+		self.client.force_authenticate(user=seller)
+
+		created = self.client.post(
+			'/api/seller/products/',
+			{
+				'name': 'Handmade Ceramic Bowl',
+				'description': 'Wheel-thrown stoneware.',
+				'price': '38.00',
+				'category': self.category.pk,
+			},
+		)
+		self.assertEqual(created.status_code, 201)
+		product_id = created.data['id']
+		self.assertEqual(created.data['seller'], seller.pk)
+		self.assertEqual(created.data['seller_username'], 'craft-seller')
+		self.assertTrue(seller.userprofile.is_seller)
+
+		updated = self.client.patch(
+			f'/api/seller/products/{product_id}/',
+			{'name': 'Handmade Ceramic Bowl (Large)', 'price': '42.50'},
+			format='json',
+		)
+		self.assertEqual(updated.status_code, 200)
+		self.assertEqual(updated.data['name'], 'Handmade Ceramic Bowl (Large)')
+		self.assertEqual(updated.data['price'], '42.50')
+
+		public_res = self.client.get(f'/api/products/{product_id}/')
+		self.assertEqual(public_res.status_code, 200)
+		self.assertEqual(public_res.data['name'], 'Handmade Ceramic Bowl (Large)')
+
+	def test_seller_product_mutations_reject_other_users(self):
+		seller = User.objects.create_user(username='owner-seller', password='password')
+		product = Product.objects.create(
+			category=self.category,
+			seller=seller,
+			name='Seller Exclusive',
+			description='Owned by owner-seller',
+			price=Decimal('50.00'),
+		)
+
+		self.client.force_authenticate(user=self.user)
+		patch_res = self.client.patch(
+			f'/api/seller/products/{product.pk}/',
+			{'price': '1.00'},
+			format='json',
+		)
+		del_res = self.client.delete(f'/api/seller/products/{product.pk}/')
+		self.assertEqual(patch_res.status_code, 404)
+		self.assertEqual(del_res.status_code, 404)
+
+	def test_seller_views_and_updates_orders_and_notifies_buyer(self):
+		seller = User.objects.create_user(username='gadget-seller', password='password')
+		seller_product = Product.objects.create(
+			category=self.category,
+			seller=seller,
+			name='Mechanical Macro Pad',
+			description='Compact aluminum keypad',
+			price=Decimal('65.00'),
+		)
+
+		# Buyer purchases from seller
+		self.client.force_authenticate(user=self.user)
+		self.client.post('/api/cart/add/', {'product_id': seller_product.pk, 'quantity': 2}, format='json')
+		order_res = self.client.post(
+			'/api/orders/create/',
+			{
+				'name': 'Jane Buyer',
+				'address': '100 Main St',
+				'phone': '5551234567',
+				'payment_method': 'COD',
+			},
+			format='json',
+		)
+		self.assertEqual(order_res.status_code, 201)
+		order_id = order_res.data['order_id']
+
+		# Unrelated user cannot view or update seller's order
+		stranger = User.objects.create_user(username='other-seller', password='password')
+		self.client.force_authenticate(user=stranger)
+		self.assertEqual(len(self.client.get('/api/seller/orders/').data), 0)
+		self.assertEqual(
+			self.client.post(
+				f'/api/seller/orders/{order_id}/status/',
+				{'status': Order.STATUS_SHIPPED},
+				format='json',
+			).status_code,
+			404,
+		)
+
+		# Actual seller sees order and updates status -> buyer is notified
+		self.client.force_authenticate(user=seller)
+		seller_orders = self.client.get('/api/seller/orders/')
+		self.assertEqual(seller_orders.status_code, 200)
+		self.assertEqual(len(seller_orders.data), 1)
+		self.assertEqual(seller_orders.data[0]['seller_subtotal'], '130.00')
+
+		status_res = self.client.post(
+			f'/api/seller/orders/{order_id}/status/',
+			{
+				'status': Order.STATUS_SHIPPED,
+				'note': 'Dropped at courier hub',
+				'location': 'Austin, TX',
+			},
+			format='json',
+		)
+		self.assertEqual(status_res.status_code, 200)
+		self.assertEqual(status_res.data['status'], Order.STATUS_SHIPPED)
+
+		self.client.force_authenticate(user=self.user)
+		buyer_notifs = self.client.get('/api/notifications/')
+		self.assertEqual(buyer_notifs.status_code, 200)
+		self.assertEqual(buyer_notifs.data['notifications'][0]['status'], Order.STATUS_SHIPPED)
+		self.assertIn('Austin, TX', buyer_notifs.data['notifications'][0]['message'])
+
+		# Ordered product cannot be deleted cleanly
+		self.client.force_authenticate(user=seller)
+		del_ordered = self.client.delete(f'/api/seller/products/{seller_product.pk}/')
+		self.assertEqual(del_ordered.status_code, 400)

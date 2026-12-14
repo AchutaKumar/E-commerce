@@ -16,6 +16,7 @@ import ScrollToTop from "./components/ScrollToTop";
 import './static/App.css';
 import Profile from "./pages/Profile";
 import OrderTracking from "./pages/OrderTracking";
+import SellerHub from "./pages/SellerHub";
 import About from "./pages/About";
 import ShippingInfo from "./pages/ShippingInfo";
 import SavedItems from "./pages/SavedItems";
@@ -79,6 +80,7 @@ const App = () => {
                     <Route path="/profile" element={<Profile />} />
                     <Route path="/orders" element={<OrderTracking />} />
                     <Route path="/orders/:id" element={<OrderTracking />} />
+                    <Route path="/seller" element={<SellerHub />} />
                   </Route>
 
                   <Route element={<AdminRouter />}>

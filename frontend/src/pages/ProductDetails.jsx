@@ -1,6 +1,6 @@
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Heart, ShoppingBag, ShieldCheck, Truck, RotateCcw, AlertCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, Heart, ShoppingBag, ShieldCheck, Store, Truck, RotateCcw, AlertCircle, ChevronRight } from "lucide-react";
 import useSWR from "swr";
 import "../static/ProductDetails.css";
 import { useCart } from "../context/CardContext";
@@ -171,7 +171,15 @@ function ProductDetail() {
 
                 <div className="product-detail-info">
                     <div className="product-detail-header">
-                        <p className="product-detail-category">{product.category?.name || "Collection"}</p>
+                        <div className="product-detail-badges">
+                            <p className="product-detail-category">{product.category?.name || "Collection"}</p>
+                            {product.seller_store_name && (
+                                <span className="product-detail-seller-chip">
+                                    <Store size={12} aria-hidden="true" />
+                                    <span>Sold by {product.seller_store_name}</span>
+                                </span>
+                            )}
+                        </div>
                         <h1 className="product-detail-title">{product.name}</h1>
                         <div className="product-detail-price-section">
                             <p className="product-detail-price">${parseFloat(product.price).toFixed(2)}</p>

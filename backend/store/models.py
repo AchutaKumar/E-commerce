@@ -13,6 +13,13 @@ class Category(models.Model):
 
 class Product(models.Model):
     category = models.ForeignKey(Category, related_name='product', on_delete=models.PROTECT)
+    seller = models.ForeignKey(
+        User,
+        related_name='products',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
@@ -28,6 +35,8 @@ class UserProfile(models.Model):
     bio = models.TextField(blank=True)
     avatar = models.URLField(blank=True)
     phone_number = models.CharField(max_length=20, blank=True)
+    is_seller = models.BooleanField(default=False, db_default=False)
+    store_name = models.CharField(max_length=120, blank=True, default='', db_default='')
 
     def __str__(self):
         return self.user.username
