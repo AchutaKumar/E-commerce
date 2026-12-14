@@ -649,6 +649,15 @@ class StoreAPITests(TestCase):
 		order_id = order_res.data['order_id']
 
 		self.client.force_authenticate(user=seller)
+		# Blocked past shipped even while order is still pending
+		for blocked_status in (Order.STATUS_OUT_FOR_DELIVERY, Order.STATUS_DELIVERED, Order.STATUS_CANCELLED):
+			res = self.client.post(
+				f'/api/seller/orders/{order_id}/status/',
+				{'status': blocked_status},
+				format='json',
+			)
+			self.assertEqual(res.status_code, 400)
+
 		# Allowed up to shipped
 		for allowed_status in (Order.STATUS_PROCESSING, Order.STATUS_SHIPPED):
 			res = self.client.post(
@@ -659,31 +668,18 @@ class StoreAPITests(TestCase):
 			self.assertEqual(res.status_code, 200)
 			self.assertEqual(res.data['status'], allowed_status)
 
-		# Blocked past shipped
-		for blocked_status in (Order.STATUS_OUT_FOR_DELIVERY, Order.STATUS_DELIVERED, Order.STATUS_CANCELLED):
-			res = self.client.post(
+		# Once shipped, seller cannot update to ANY status
+		for any_status in (
+			Order.STATUS_PENDING,
+			Order.STATUS_PROCESSING,
+			Order.STATUS_SHIPPED,
+			Order.STATUS_OUT_FOR_DELIVERY,
+			Order.STATUS_DELIVERED,
+			Order.STATUS_CANCELLED,
+		):
+			locked = self.client.post(
 				f'/api/seller/orders/{order_id}/status/',
-				{'status': blocked_status},
+				{'status': any_status},
 				format='json',
 			)
-			self.assertEqual(res.status_code, 400)
-
-		# Once courier/admin advances beyond shipped, seller can no longer revert it
-		admin = User.objects.create_user(username='courier-admin', password='password', is_staff=True)
-		self.client.force_authenticate(user=admin)
-		self.assertEqual(
-			self.client.post(
-				f'/api/orders/{order_id}/status/',
-				{'status': Order.STATUS_OUT_FOR_DELIVERY},
-				format='json',
-			).status_code,
-			200,
-		)
-
-		self.client.force_authenticate(user=seller)
-		revert = self.client.post(
-			f'/api/seller/orders/{order_id}/status/',
-			{'status': Order.STATUS_SHIPPED},
-			format='json',
-		)
-		self.assertEqual(revert.status_code, 400)
+			self.assertEqual(locked.status_code, 400)

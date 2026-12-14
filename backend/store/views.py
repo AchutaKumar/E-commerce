@@ -694,12 +694,13 @@ def seller_update_order_status(req, pk):
         )
 
     if order.status in (
+        Order.STATUS_SHIPPED,
         Order.STATUS_OUT_FOR_DELIVERY,
         Order.STATUS_DELIVERED,
         Order.STATUS_CANCELLED,
     ):
         return Response(
-            {'error': 'This order has already progressed beyond Shipped and can no longer be updated by the seller.'},
+            {'error': 'Once shipped, order status can no longer be updated by the seller.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

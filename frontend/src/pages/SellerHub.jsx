@@ -41,7 +41,7 @@ const SELLER_STATUS_OPTIONS = [
     { value: "shipped", label: "Shipped" },
 ];
 
-const LOCKED_SELLER_STATUSES = new Set(["out_for_delivery", "delivered", "cancelled"]);
+const LOCKED_SELLER_STATUSES = new Set(["shipped", "out_for_delivery", "delivered", "cancelled"]);
 
 const EMPTY_PRODUCT_FORM = {
     name: "",
@@ -943,7 +943,7 @@ function SellerHub() {
                                                 <div className="seller-order-locked-notice">
                                                     <Truck size={15} aria-hidden="true" />
                                                     <span>
-                                                        Status is now <strong>{order.status_label}</strong>. Seller fulfillment updates apply up to <strong>Shipped</strong>; delivery handoff is managed by the courier/admin.
+                                                        Status is now <strong>{order.status_label}</strong>. Once shipped, seller fulfillment is complete and further status updates are handled by the courier/admin.
                                                     </span>
                                                 </div>
                                             ) : (
