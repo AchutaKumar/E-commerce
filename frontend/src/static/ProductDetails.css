@@ -126,6 +126,16 @@
   font-weight: 700;
 }
 
+.product-detail-availability.is-low {
+  background-color: var(--color-warning-bg, #fff7ed);
+  color: var(--color-warning, #c2410c);
+}
+
+.product-detail-availability.is-oos {
+  background-color: var(--color-danger-bg, #fef2f2);
+  color: var(--color-danger, #dc2626);
+}
+
 .product-detail-description {
   margin: 0;
   color: var(--color-muted);

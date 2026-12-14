@@ -139,8 +139,10 @@ export const CartProvider = ({ children }) => {
                 body: JSON.stringify({ product_id: product_id, quantity: quantity })
             });
             if (handleAuthError(res.status)) return false;
-            if (!res.ok) throw new Error(`Failed to add to cart: ${res.status}`);
             const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data?.error || `Failed to add to cart: ${res.status}`);
+            }
             if (currentReq === requestCounter.current) {
                 updateCartState(data);
             }
@@ -151,7 +153,7 @@ export const CartProvider = ({ children }) => {
             if (currentReq === requestCounter.current) {
                 await fetchCart();
             }
-            showToast("Could not add item to bag. Please try again.", "error");
+            showToast(error?.message?.includes('Failed to add') ? "Could not add item to bag. Please try again." : (error?.message || "Could not add item to bag. Please try again."), "error");
             return false;
         }
     };
@@ -226,8 +228,10 @@ export const CartProvider = ({ children }) => {
                 },
                 body: JSON.stringify({ item_id: itemId, quantity })
             });
-            if (!res.ok) throw new Error(`Failed to update quantity: ${res.status}`);
             const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data?.error || `Failed to update quantity: ${res.status}`);
+            }
             if (currentReq === requestCounter.current) {
                 updateCartState(data);
             }
@@ -236,7 +240,7 @@ export const CartProvider = ({ children }) => {
             if (currentReq === requestCounter.current) {
                 await fetchCart();
             }
-            showToast("Could not update quantity. Please try again.", "error");
+            showToast(error?.message?.includes('Failed to update') ? "Could not update quantity. Please try again." : (error?.message || "Could not update quantity. Please try again."), "error");
         }
     };
 

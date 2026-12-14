@@ -72,7 +72,15 @@ function ProductDetail() {
 
     const alreadyInBag = cartItems.some((item) => String(item.product) === String(id));
 
+    const maxStock = typeof product?.stock === "number" ? product.stock : Number(product?.stock ?? 100);
+    const outOfStock = Boolean(product && maxStock <= 0);
+    const isLowStock = Boolean(product && maxStock > 0 && maxStock <= 5);
+
     const handleAddToCart = async () => {
+        if (outOfStock) {
+            showToast(`${product?.name || "This item"} is out of stock.`, "error");
+            return;
+        }
         if (!isAuthenticated()) {
             showToast("Please sign in to add items to your bag.", "info");
             navigate("/login");
@@ -100,7 +108,8 @@ function ProductDetail() {
     };
 
     const handleIncrement = () => {
-        if (quantity < 100) setQuantity((q) => q + 1);
+        const cap = Math.min(100, Math.max(1, maxStock));
+        if (quantity < cap) setQuantity((q) => q + 1);
     };
 
     const handleDecrement = () => {
@@ -183,7 +192,17 @@ function ProductDetail() {
                         <h1 className="product-detail-title">{product.name}</h1>
                         <div className="product-detail-price-section">
                             <p className="product-detail-price">${parseFloat(product.price).toFixed(2)}</p>
-                            <span className="product-detail-availability">In stock</span>
+                            <span
+                                className={`product-detail-availability ${
+                                    outOfStock ? "is-oos" : isLowStock ? "is-low" : ""
+                                }`}
+                            >
+                                {outOfStock
+                                    ? "Out of stock"
+                                    : isLowStock
+                                        ? `Only ${maxStock} left in stock`
+                                        : `In stock · ${maxStock} available`}
+                            </span>
                         </div>
                     </div>
 
@@ -222,18 +241,20 @@ function ProductDetail() {
                                 value={quantity}
                                 onChange={(e) => {
                                     const val = parseInt(e.target.value, 10);
-                                    if (!Number.isNaN(val) && val > 0 && val <= 100) setQuantity(val);
+                                    const cap = Math.min(100, Math.max(1, maxStock));
+                                    if (!Number.isNaN(val) && val > 0 && val <= cap) setQuantity(val);
                                 }}
                                 className="quantity-input"
                                 min="1"
-                                max="100"
+                                max={Math.min(100, Math.max(1, maxStock))}
+                                disabled={outOfStock}
                                 aria-label="Quantity"
                             />
                             <button
                                 type="button"
                                 className="quantity-btn plus"
                                 onClick={handleIncrement}
-                                disabled={quantity >= 100}
+                                disabled={outOfStock || quantity >= Math.min(100, maxStock)}
                                 aria-label="Increase quantity"
                             >
                                 +
@@ -244,8 +265,11 @@ function ProductDetail() {
                             type="button"
                             className={`add-to-cart-btn ${addedToCart ? "added" : ""}`}
                             onClick={handleAddToCart}
+                            disabled={outOfStock}
                         >
-                            {addedToCart ? (
+                            {outOfStock ? (
+                                <span>Out of Stock</span>
+                            ) : addedToCart ? (
                                 <>
                                     <Check size={17} aria-hidden="true" />
                                     <span>Added to Bag</span>

@@ -126,14 +126,29 @@ def add_to_cart(req):
     with transaction.atomic():
         cart, _ = Cart.objects.get_or_create(user=req.user)
         Cart.objects.select_for_update().get(pk=cart.pk)
-        item, created = CartItem.objects.select_for_update().get_or_create(
+        locked_product = Product.objects.select_for_update().get(pk=product.pk)
+        if locked_product.stock <= 0:
+            return Response(
+                {'error': f'"{locked_product.name}" is currently out of stock.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        item = CartItem.objects.select_for_update().filter(
             cart=cart,
-            product=product,
-            defaults={'quantity': quantity},
-        )
-        if not created:
-            item.quantity += quantity
-        item.save(update_fields=['quantity'])
+            product=locked_product,
+        ).first()
+        target_qty = quantity if item is None else item.quantity + quantity
+        if target_qty > locked_product.stock:
+            return Response(
+                {'error': f'Only {locked_product.stock} left in stock for "{locked_product.name}".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if item is None:
+            CartItem.objects.create(cart=cart, product=locked_product, quantity=quantity)
+        else:
+            item.quantity = target_qty
+            item.save(update_fields=['quantity'])
         updated_cart = Cart.objects.prefetch_related('item__product').get(pk=cart.pk)
 
     return Response(CartSerializer(updated_cart).data)
@@ -187,6 +202,12 @@ def update_cart_quantity(req):
         if quantity == 0:
             item.delete()
         else:
+            locked_product = Product.objects.select_for_update().get(pk=item.product_id)
+            if quantity > locked_product.stock:
+                return Response(
+                    {'error': f'Only {locked_product.stock} left in stock for "{locked_product.name}".'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             item.quantity = quantity
             item.save(update_fields=['quantity'])
 
@@ -213,8 +234,28 @@ def create_order(req):
             if not items:
                 return Response({'error': 'Cart is empty'}, status=status.HTTP_400_BAD_REQUEST)
 
+            product_ids = sorted({item.product_id for item in items})
+            locked_products = {
+                p.pk: p
+                for p in Product.objects.select_for_update()
+                .filter(pk__in=product_ids)
+                .order_by('pk')
+            }
+            for item in items:
+                prod = locked_products[item.product_id]
+                if prod.stock < item.quantity:
+                    if prod.stock == 0:
+                        return Response(
+                            {'error': f'"{prod.name}" is out of stock.'},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    return Response(
+                        {'error': f'Only {prod.stock} units of "{prod.name}" are left in stock.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
             total = sum(
-                (item.product.price * item.quantity for item in items),
+                (locked_products[item.product_id].price * item.quantity for item in items),
                 Decimal('0.00'),
             )
             order = Order.objects.create(
@@ -229,12 +270,17 @@ def create_order(req):
             OrderItem.objects.bulk_create([
                 OrderItem(
                     order=order,
-                    product=item.product,
+                    product=locked_products[item.product_id],
                     quantity=item.quantity,
-                    price=item.product.price,
+                    price=locked_products[item.product_id].price,
                 )
                 for item in items
             ])
+            for item in items:
+                prod = locked_products[item.product_id]
+                prod.stock -= item.quantity
+            for prod in locked_products.values():
+                prod.save(update_fields=['stock'])
             cart.item.all().delete()
     except DatabaseError:
         logger.exception('Database error while creating order for user_id=%s', req.user.pk)

@@ -172,6 +172,20 @@
   transform: scale(0.95);
 }
 
+.pc-badge-oos {
+  background-color: var(--color-danger);
+  color: #ffffff;
+}
+
+.pc-cart-btn.is-disabled,
+.pc-cart-btn:disabled {
+  background-color: var(--color-surface-muted);
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  cursor: not-allowed;
+  transform: none;
+}
+
 @media (max-width: 680px) {
   .pc {
     padding: 9px;

@@ -38,6 +38,7 @@ const STATUS_OPTIONS = [
 const EMPTY_PRODUCT_FORM = {
     name: "",
     price: "",
+    stock: "10",
     description: "",
     category: "",
 };
@@ -85,6 +86,7 @@ function SellerHub() {
     const [editPreview, setEditPreview] = useState(null);
     const [savingEdit, setSavingEdit] = useState(false);
     const [editError, setEditError] = useState("");
+    const [stockUpdatingId, setStockUpdatingId] = useState(null);
 
     const fetchCategories = useCallback(async () => {
         try {
@@ -235,12 +237,18 @@ function SellerHub() {
             setUploadMsg({ text: "Price must be a positive number.", type: "error" });
             return;
         }
+        const parsedStock = parseInt(uploadForm.stock, 10);
+        if (Number.isNaN(parsedStock) || parsedStock < 0) {
+            setUploadMsg({ text: "Stock must be 0 or greater.", type: "error" });
+            return;
+        }
 
         setUploading(true);
         try {
             const formData = new FormData();
             formData.append("name", uploadForm.name);
             formData.append("price", uploadForm.price);
+            formData.append("stock", String(parsedStock));
             formData.append("description", uploadForm.description);
             formData.append("category", uploadForm.category);
             if (uploadImage) {
@@ -278,6 +286,7 @@ function SellerHub() {
         setEditForm({
             name: product.name || "",
             price: product.price || "",
+            stock: String(product.stock ?? 0),
             description: product.description || "",
             category: product.category?.id ? String(product.category.id) : "",
         });
@@ -293,12 +302,18 @@ function SellerHub() {
             setEditError("Price must be a positive number.");
             return;
         }
+        const parsedStock = parseInt(editForm.stock, 10);
+        if (Number.isNaN(parsedStock) || parsedStock < 0) {
+            setEditError("Stock must be 0 or greater.");
+            return;
+        }
 
         setSavingEdit(true);
         try {
             const formData = new FormData();
             formData.append("name", editForm.name);
             formData.append("price", editForm.price);
+            formData.append("stock", String(parsedStock));
             formData.append("description", editForm.description);
             if (editForm.category) {
                 formData.append("category", editForm.category);
@@ -341,6 +356,31 @@ function SellerHub() {
             }
         } catch {
             showToast("Network error while deleting product.", "error");
+        }
+    };
+
+    const handleQuickStock = async (product, delta) => {
+        const current = typeof product.stock === "number" ? product.stock : Number(product.stock ?? 0);
+        const nextStock = Math.max(0, current + delta);
+        if (nextStock === current) return;
+
+        setStockUpdatingId(product.id);
+        try {
+            const res = await authFetch(apiUrl(`/api/seller/products/${product.id}/`), {
+                method: "PATCH",
+                body: JSON.stringify({ stock: nextStock }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setProducts((prev) => prev.map((p) => (p.id === product.id ? data : p)));
+                showToast(`Updated "${product.name}" stock to ${data.stock}.`, "success");
+            } else {
+                showToast(data.error || "Could not update stock.", "error");
+            }
+        } catch {
+            showToast("Network error while updating stock.", "error");
+        } finally {
+            setStockUpdatingId(null);
         }
     };
 
@@ -584,6 +624,42 @@ function SellerHub() {
                                                 {product.description || "No description provided yet."}
                                             </p>
 
+                                            <div className="seller-stock-row">
+                                                <span
+                                                    className={`seller-stock-pill ${
+                                                        (product.stock ?? 0) === 0
+                                                            ? "is-oos"
+                                                            : (product.stock ?? 0) <= 5
+                                                                ? "is-low"
+                                                                : ""
+                                                    }`}
+                                                >
+                                                    {(product.stock ?? 0) === 0
+                                                        ? "Out of stock"
+                                                        : `Stock: ${product.stock}`}
+                                                </span>
+                                                <div className="seller-stock-stepper" role="group" aria-label={`Adjust stock for ${product.name}`}>
+                                                    <button
+                                                        type="button"
+                                                        className="seller-stock-btn"
+                                                        disabled={stockUpdatingId === product.id || (product.stock ?? 0) <= 0}
+                                                        onClick={() => handleQuickStock(product, -1)}
+                                                        aria-label={`Decrease stock for ${product.name}`}
+                                                    >
+                                                        −
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="seller-stock-btn"
+                                                        disabled={stockUpdatingId === product.id}
+                                                        onClick={() => handleQuickStock(product, 1)}
+                                                        aria-label={`Increase stock for ${product.name}`}
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                            </div>
+
                                             <div className="seller-product-actions">
                                                 <button
                                                     type="button"
@@ -637,7 +713,7 @@ function SellerHub() {
                                     />
                                 </div>
 
-                                <div className="seller-two-col">
+                                <div className="seller-three-col">
                                     <div className="field-group">
                                         <label htmlFor="seller-prod-price" className="field-label">Price ($)</label>
                                         <input
@@ -649,6 +725,21 @@ function SellerHub() {
                                             value={uploadForm.price}
                                             onChange={(e) => setUploadForm((prev) => ({ ...prev, price: e.target.value }))}
                                             placeholder="0.00"
+                                            className="field-input"
+                                        />
+                                    </div>
+
+                                    <div className="field-group">
+                                        <label htmlFor="seller-prod-stock" className="field-label">Stock Qty</label>
+                                        <input
+                                            id="seller-prod-stock"
+                                            type="number"
+                                            step="1"
+                                            min="0"
+                                            required
+                                            value={uploadForm.stock}
+                                            onChange={(e) => setUploadForm((prev) => ({ ...prev, stock: e.target.value }))}
+                                            placeholder="10"
                                             className="field-input"
                                         />
                                     </div>
@@ -975,7 +1066,7 @@ function SellerHub() {
                                 />
                             </div>
 
-                            <div className="seller-two-col">
+                            <div className="seller-three-col">
                                 <div className="field-group">
                                     <label htmlFor="edit-prod-price" className="field-label">Price ($)</label>
                                     <input
@@ -986,6 +1077,20 @@ function SellerHub() {
                                         required
                                         value={editForm.price}
                                         onChange={(e) => setEditForm((prev) => ({ ...prev, price: e.target.value }))}
+                                        className="field-input"
+                                    />
+                                </div>
+
+                                <div className="field-group">
+                                    <label htmlFor="edit-prod-stock" className="field-label">Stock Qty</label>
+                                    <input
+                                        id="edit-prod-stock"
+                                        type="number"
+                                        step="1"
+                                        min="0"
+                                        required
+                                        value={editForm.stock}
+                                        onChange={(e) => setEditForm((prev) => ({ ...prev, stock: e.target.value }))}
                                         className="field-input"
                                     />
                                 </div>

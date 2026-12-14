@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db.models import F
 
-from .models import Order, OrderNotification, OrderStatusHistory
+from .models import Order, OrderNotification, OrderStatusHistory, Product
 
 DEFAULT_STATUS_MESSAGES = {
     Order.STATUS_PENDING: 'Your order has been received and confirmed.',
@@ -54,6 +55,7 @@ def create_status_event_and_notify(order, status, note='', location=''):
 
 
 def update_order_status(order, new_status, note='', location='', carrier=None, estimated_delivery=None):
+    previous_status = order.status
     order.status = new_status
     update_fields = ['status', 'updated_at']
     if carrier is not None and carrier.strip():
@@ -68,6 +70,12 @@ def update_order_status(order, new_status, note='', location='', carrier=None, e
         order.save(update_fields=update_fields)
     finally:
         order._skip_status_signal = False
+
+    if previous_status != Order.STATUS_CANCELLED and new_status == Order.STATUS_CANCELLED:
+        for order_item in order.item.all():
+            Product.objects.filter(pk=order_item.product_id).update(
+                stock=F('stock') + order_item.quantity
+            )
 
     create_status_event_and_notify(order, new_status, note=note, location=location)
     return order

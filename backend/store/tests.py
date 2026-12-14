@@ -564,3 +564,69 @@ class StoreAPITests(TestCase):
 		self.client.force_authenticate(user=seller)
 		del_ordered = self.client.delete(f'/api/seller/products/{seller_product.pk}/')
 		self.assertEqual(del_ordered.status_code, 400)
+
+	def test_seller_manages_stock_and_order_deducts_and_restores_on_cancel(self):
+		seller = User.objects.create_user(username='stock-seller', password='password')
+		self.client.force_authenticate(user=seller)
+
+		created = self.client.post(
+			'/api/seller/products/',
+			{
+				'name': 'Limited Brass Pen',
+				'description': 'Solid brass rollerball.',
+				'price': '40.00',
+				'stock': 3,
+				'category': self.category.pk,
+			},
+			format='json',
+		)
+		self.assertEqual(created.status_code, 201)
+		self.assertEqual(created.data['stock'], 3)
+		prod_id = created.data['id']
+
+		# Seller updates stock directly to 4
+		patched = self.client.patch(
+			f'/api/seller/products/{prod_id}/',
+			{'stock': 4},
+			format='json',
+		)
+		self.assertEqual(patched.status_code, 200)
+		self.assertEqual(patched.data['stock'], 4)
+
+		# Buyer cannot add more than available stock
+		self.client.force_authenticate(user=self.user)
+		too_many = self.client.post(
+			'/api/cart/add/',
+			{'product_id': prod_id, 'quantity': 5},
+			format='json',
+		)
+		self.assertEqual(too_many.status_code, 400)
+
+		added = self.client.post(
+			'/api/cart/add/',
+			{'product_id': prod_id, 'quantity': 2},
+			format='json',
+		)
+		self.assertEqual(added.status_code, 200)
+
+		order_res = self.client.post(
+			'/api/orders/create/',
+			self.checkout_payload(),
+			format='json',
+		)
+		self.assertEqual(order_res.status_code, 201)
+		order_id = order_res.data['order_id']
+
+		product = Product.objects.get(pk=prod_id)
+		self.assertEqual(product.stock, 2)
+
+		# Cancelling the order restores deducted stock
+		self.client.force_authenticate(user=seller)
+		cancel_res = self.client.post(
+			f'/api/seller/orders/{order_id}/status/',
+			{'status': Order.STATUS_CANCELLED, 'note': 'Cancelled by customer request'},
+			format='json',
+		)
+		self.assertEqual(cancel_res.status_code, 200)
+		product.refresh_from_db()
+		self.assertEqual(product.stock, 4)

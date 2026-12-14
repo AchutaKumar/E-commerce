@@ -23,10 +23,16 @@ function ProductCard({ product }) {
     }, [product.id]);
 
     const inBag = cartItems.some((item) => String(item.product) === String(product.id));
+    const stockCount = typeof product.stock === "number" ? product.stock : Number(product.stock ?? 10);
+    const outOfStock = stockCount <= 0;
 
     const handleAddToCart = async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (outOfStock) {
+            showToast(`${product.name} is currently out of stock.`, "error");
+            return;
+        }
         if (!isAuthenticated()) {
             showToast("Please sign in to add items to your bag.", "info");
             navigate("/login");
@@ -64,8 +70,10 @@ function ProductCard({ product }) {
                         alt={product.name}
                         className="pc-img"
                     />
-                    {product.badge && (
-                        <span className="pc-badge">{product.badge}</span>
+                    {outOfStock ? (
+                        <span className="pc-badge pc-badge-oos">Out of stock</span>
+                    ) : (
+                        product.badge && <span className="pc-badge">{product.badge}</span>
                     )}
                     <button
                         type="button"
@@ -88,12 +96,15 @@ function ProductCard({ product }) {
                         <p className="pc-price">${parseFloat(product.price).toFixed(2)}</p>
                         <button
                             type="button"
-                            className={`pc-cart-btn ${inBag || justAdded ? "is-added" : ""}`}
+                            className={`pc-cart-btn ${inBag || justAdded ? "is-added" : ""} ${outOfStock ? "is-disabled" : ""}`}
                             onClick={handleAddToCart}
-                            aria-label={inBag ? `${product.name} is in your bag` : `Add ${product.name} to bag`}
-                            title={inBag ? "In your bag" : "Add to bag"}
+                            disabled={outOfStock}
+                            aria-label={outOfStock ? `${product.name} is out of stock` : inBag ? `${product.name} is in your bag` : `Add ${product.name} to bag`}
+                            title={outOfStock ? "Out of stock" : inBag ? "In your bag" : "Add to bag"}
                         >
-                            {inBag || justAdded ? (
+                            {outOfStock ? (
+                                <span className="pc-cart-label">Sold out</span>
+                            ) : inBag || justAdded ? (
                                 <>
                                     <Check size={14} strokeWidth={2.4} aria-hidden="true" />
                                     <span className="pc-cart-label">In Bag</span>
