@@ -620,13 +620,70 @@ class StoreAPITests(TestCase):
 		product = Product.objects.get(pk=prod_id)
 		self.assertEqual(product.stock, 2)
 
-		# Cancelling the order restores deducted stock
-		self.client.force_authenticate(user=seller)
+		# Cancelling the order via admin restores deducted stock
+		admin = User.objects.create_user(username='stock-admin', password='password', is_staff=True)
+		self.client.force_authenticate(user=admin)
 		cancel_res = self.client.post(
-			f'/api/seller/orders/{order_id}/status/',
+			f'/api/orders/{order_id}/status/',
 			{'status': Order.STATUS_CANCELLED, 'note': 'Cancelled by customer request'},
 			format='json',
 		)
 		self.assertEqual(cancel_res.status_code, 200)
 		product.refresh_from_db()
 		self.assertEqual(product.stock, 4)
+
+	def test_seller_can_only_update_status_up_to_shipped(self):
+		seller = User.objects.create_user(username='dispatch-seller', password='password')
+		prod = Product.objects.create(
+			category=self.category,
+			seller=seller,
+			name='Travel Packing Cubes',
+			description='Set of 4 compression cubes.',
+			price=Decimal('32.00'),
+			stock=5,
+		)
+
+		self.client.force_authenticate(user=self.user)
+		self.client.post('/api/cart/add/', {'product_id': prod.pk, 'quantity': 1}, format='json')
+		order_res = self.client.post('/api/orders/create/', self.checkout_payload(), format='json')
+		order_id = order_res.data['order_id']
+
+		self.client.force_authenticate(user=seller)
+		# Allowed up to shipped
+		for allowed_status in (Order.STATUS_PROCESSING, Order.STATUS_SHIPPED):
+			res = self.client.post(
+				f'/api/seller/orders/{order_id}/status/',
+				{'status': allowed_status},
+				format='json',
+			)
+			self.assertEqual(res.status_code, 200)
+			self.assertEqual(res.data['status'], allowed_status)
+
+		# Blocked past shipped
+		for blocked_status in (Order.STATUS_OUT_FOR_DELIVERY, Order.STATUS_DELIVERED, Order.STATUS_CANCELLED):
+			res = self.client.post(
+				f'/api/seller/orders/{order_id}/status/',
+				{'status': blocked_status},
+				format='json',
+			)
+			self.assertEqual(res.status_code, 400)
+
+		# Once courier/admin advances beyond shipped, seller can no longer revert it
+		admin = User.objects.create_user(username='courier-admin', password='password', is_staff=True)
+		self.client.force_authenticate(user=admin)
+		self.assertEqual(
+			self.client.post(
+				f'/api/orders/{order_id}/status/',
+				{'status': Order.STATUS_OUT_FOR_DELIVERY},
+				format='json',
+			).status_code,
+			200,
+		)
+
+		self.client.force_authenticate(user=seller)
+		revert = self.client.post(
+			f'/api/seller/orders/{order_id}/status/',
+			{'status': Order.STATUS_SHIPPED},
+			format='json',
+		)
+		self.assertEqual(revert.status_code, 400)

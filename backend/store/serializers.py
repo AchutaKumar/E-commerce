@@ -267,6 +267,18 @@ class OrderStatusUpdateSerializer(serializers.Serializer):
     estimated_delivery = serializers.DateField(required=False, allow_null=True)
 
 
+class SellerOrderStatusUpdateSerializer(OrderStatusUpdateSerializer):
+    SELLER_STATUS_CHOICES = [
+        (Order.STATUS_PENDING, 'Order Placed'),
+        (Order.STATUS_PROCESSING, 'Processing'),
+        (Order.STATUS_SHIPPED, 'Shipped'),
+    ]
+    status = serializers.ChoiceField(
+        choices=SELLER_STATUS_CHOICES,
+        error_messages={'invalid_choice': 'Sellers can only update order status up to Shipped.'},
+    )
+
+
 class OrderNotificationSerializer(serializers.ModelSerializer):
     order_id = serializers.IntegerField(source='order.pk', read_only=True)
     tracking_number = serializers.CharField(source='order.tracking_number', read_only=True)

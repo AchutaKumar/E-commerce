@@ -26,7 +26,7 @@ import { usePageTitle } from "../utils/usePageTitle";
 import ProductImage from "../components/ProductImage";
 import "../static/SellerHub.css";
 
-const STATUS_OPTIONS = [
+const FILTER_STATUS_OPTIONS = [
     { value: "pending", label: "Order Placed" },
     { value: "processing", label: "Processing" },
     { value: "shipped", label: "Shipped" },
@@ -34,6 +34,14 @@ const STATUS_OPTIONS = [
     { value: "delivered", label: "Delivered" },
     { value: "cancelled", label: "Cancelled" },
 ];
+
+const SELLER_STATUS_OPTIONS = [
+    { value: "pending", label: "Order Placed" },
+    { value: "processing", label: "Processing" },
+    { value: "shipped", label: "Shipped" },
+];
+
+const LOCKED_SELLER_STATUSES = new Set(["out_for_delivery", "delivered", "cancelled"]);
 
 const EMPTY_PRODUCT_FORM = {
     name: "",
@@ -864,7 +872,7 @@ function SellerHub() {
                                 aria-label="Filter seller orders by status"
                             >
                                 <option value="all">All Statuses</option>
-                                {STATUS_OPTIONS.map((opt) => (
+                                {FILTER_STATUS_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
                                         {opt.label}
                                     </option>
@@ -931,85 +939,98 @@ function SellerHub() {
                                                 ))}
                                             </div>
 
-                                            <div className="admin-order-controls">
-                                                <div className="field-group">
-                                                    <label className="field-label" htmlFor={`seller-status-${order.id}`}>
-                                                        Order Status
-                                                    </label>
-                                                    <select
-                                                        id={`seller-status-${order.id}`}
-                                                        value={draft.status}
-                                                        onChange={(e) => updateOrderDraft(order.id, "status", e.target.value)}
-                                                        className="field-select"
-                                                    >
-                                                        {STATUS_OPTIONS.map((opt) => (
-                                                            <option key={opt.value} value={opt.value}>
-                                                                {opt.label}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                            {LOCKED_SELLER_STATUSES.has(order.status) ? (
+                                                <div className="seller-order-locked-notice">
+                                                    <Truck size={15} aria-hidden="true" />
+                                                    <span>
+                                                        Status is now <strong>{order.status_label}</strong>. Seller fulfillment updates apply up to <strong>Shipped</strong>; delivery handoff is managed by the courier/admin.
+                                                    </span>
                                                 </div>
+                                            ) : (
+                                                <div className="admin-order-controls">
+                                                    <div className="field-group">
+                                                        <label className="field-label" htmlFor={`seller-status-${order.id}`}>
+                                                            Order Status (Up to Shipped)
+                                                        </label>
+                                                        <select
+                                                            id={`seller-status-${order.id}`}
+                                                            value={
+                                                                SELLER_STATUS_OPTIONS.some((o) => o.value === draft.status)
+                                                                    ? draft.status
+                                                                    : "shipped"
+                                                            }
+                                                            onChange={(e) => updateOrderDraft(order.id, "status", e.target.value)}
+                                                            className="field-select"
+                                                        >
+                                                            {SELLER_STATUS_OPTIONS.map((opt) => (
+                                                                <option key={opt.value} value={opt.value}>
+                                                                    {opt.label}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
 
-                                                <div className="field-group">
-                                                    <label className="field-label" htmlFor={`seller-carrier-${order.id}`}>
-                                                        Carrier
-                                                    </label>
-                                                    <input
-                                                        id={`seller-carrier-${order.id}`}
-                                                        type="text"
-                                                        value={draft.carrier}
-                                                        onChange={(e) => updateOrderDraft(order.id, "carrier", e.target.value)}
-                                                        placeholder="LoyalKart Express"
-                                                        className="field-input"
-                                                    />
-                                                </div>
+                                                    <div className="field-group">
+                                                        <label className="field-label" htmlFor={`seller-carrier-${order.id}`}>
+                                                            Carrier
+                                                        </label>
+                                                        <input
+                                                            id={`seller-carrier-${order.id}`}
+                                                            type="text"
+                                                            value={draft.carrier}
+                                                            onChange={(e) => updateOrderDraft(order.id, "carrier", e.target.value)}
+                                                            placeholder="LoyalKart Express"
+                                                            className="field-input"
+                                                        />
+                                                    </div>
 
-                                                <div className="field-group">
-                                                    <label className="field-label" htmlFor={`seller-location-${order.id}`}>
-                                                        Location (Optional)
-                                                    </label>
-                                                    <input
-                                                        id={`seller-location-${order.id}`}
-                                                        type="text"
-                                                        value={draft.location}
-                                                        onChange={(e) => updateOrderDraft(order.id, "location", e.target.value)}
-                                                        placeholder="e.g. Dallas Hub"
-                                                        className="field-input"
-                                                    />
-                                                </div>
+                                                    <div className="field-group">
+                                                        <label className="field-label" htmlFor={`seller-location-${order.id}`}>
+                                                            Location (Optional)
+                                                        </label>
+                                                        <input
+                                                            id={`seller-location-${order.id}`}
+                                                            type="text"
+                                                            value={draft.location}
+                                                            onChange={(e) => updateOrderDraft(order.id, "location", e.target.value)}
+                                                            placeholder="e.g. Dallas Hub"
+                                                            className="field-input"
+                                                        />
+                                                    </div>
 
-                                                <div className="field-group">
-                                                    <label className="field-label" htmlFor={`seller-note-${order.id}`}>
-                                                        Buyer Update Note
-                                                    </label>
-                                                    <input
-                                                        id={`seller-note-${order.id}`}
-                                                        type="text"
-                                                        value={draft.note}
-                                                        onChange={(e) => updateOrderDraft(order.id, "note", e.target.value)}
-                                                        placeholder="e.g. Packed and dispatched"
-                                                        className="field-input"
-                                                    />
-                                                </div>
+                                                    <div className="field-group">
+                                                        <label className="field-label" htmlFor={`seller-note-${order.id}`}>
+                                                            Buyer Update Note
+                                                        </label>
+                                                        <input
+                                                            id={`seller-note-${order.id}`}
+                                                            type="text"
+                                                            value={draft.note}
+                                                            onChange={(e) => updateOrderDraft(order.id, "note", e.target.value)}
+                                                            placeholder="e.g. Packed and dispatched"
+                                                            className="field-input"
+                                                        />
+                                                    </div>
 
-                                                <div className="admin-order-save-col">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-primary btn-full"
-                                                        onClick={() => handleUpdateOrderStatus(order)}
-                                                        disabled={savingOrderId === order.id}
-                                                    >
-                                                        {savingOrderId === order.id ? (
-                                                            <span>Updating…</span>
-                                                        ) : (
-                                                            <>
-                                                                <BellRing size={15} aria-hidden="true" />
-                                                                <span>Update &amp; Notify</span>
-                                                            </>
-                                                        )}
-                                                    </button>
+                                                    <div className="admin-order-save-col">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-primary btn-full"
+                                                            onClick={() => handleUpdateOrderStatus(order)}
+                                                            disabled={savingOrderId === order.id}
+                                                        >
+                                                            {savingOrderId === order.id ? (
+                                                                <span>Updating…</span>
+                                                            ) : (
+                                                                <>
+                                                                    <BellRing size={15} aria-hidden="true" />
+                                                                    <span>Update &amp; Notify</span>
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            )}
 
                                             {order.status_history?.length > 0 && (
                                                 <p className="admin-order-latest-log">

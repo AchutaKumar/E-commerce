@@ -41,6 +41,7 @@ from .serializers import (
     ProductSerializer,
     ProductUpdateSerializer,
     SellerOrderSerializer,
+    SellerOrderStatusUpdateSerializer,
     UserProfileSerializer,
     UserRegistrationSerializer,
     UserSerializer,
@@ -692,9 +693,20 @@ def seller_update_order_status(req, pk):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    serializer = OrderStatusUpdateSerializer(data=req.data)
+    if order.status in (
+        Order.STATUS_OUT_FOR_DELIVERY,
+        Order.STATUS_DELIVERED,
+        Order.STATUS_CANCELLED,
+    ):
+        return Response(
+            {'error': 'This order has already progressed beyond Shipped and can no longer be updated by the seller.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    serializer = SellerOrderStatusUpdateSerializer(data=req.data)
     if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        first_err = next(iter(serializer.errors.values()))[0]
+        return Response({'error': str(first_err), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
 
     data = serializer.validated_data
     with transaction.atomic():
