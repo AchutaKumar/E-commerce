@@ -74,6 +74,9 @@ const Profile = () => {
                     if (data && data.is_staff !== undefined) {
                         localStorage.setItem("is_staff", data.is_staff ? "true" : "false");
                     }
+                    if (data && data.is_seller !== undefined) {
+                        localStorage.setItem("is_seller", data.is_seller ? "true" : "false");
+                    }
                 }
 
                 if (ordersRes.ok) {
@@ -155,6 +158,8 @@ const Profile = () => {
         return <ProfileSkeleton />;
     }
 
+    const isSellerOnly = Boolean(profileData.is_seller && !profileData.is_staff);
+
     return (
         <div className="profile-dashboard-wrap">
             <aside className="profile-sidebar">
@@ -165,7 +170,7 @@ const Profile = () => {
                         <p className="profile-email">{profileData.email}</p>
                     </div>
                     <span className="tier-badge">
-                        {profileData.is_staff ? "Store Admin" : "Member"}
+                        {profileData.is_staff ? "Store Admin" : isSellerOnly ? "Seller" : "Member"}
                     </span>
                 </div>
 
@@ -179,41 +184,47 @@ const Profile = () => {
                         <span>Overview</span>
                     </button>
 
-                    <button
-                        type="button"
-                        className={`nav-btn ${activeTab === "support" ? "active" : ""}`}
-                        onClick={() => setActiveTab("support")}
-                    >
-                        <Package size={17} aria-hidden="true" />
-                        <span>Orders &amp; Support ({orders.length})</span>
-                    </button>
+                    {!isSellerOnly && (
+                        <>
+                            <button
+                                type="button"
+                                className={`nav-btn ${activeTab === "support" ? "active" : ""}`}
+                                onClick={() => setActiveTab("support")}
+                            >
+                                <Package size={17} aria-hidden="true" />
+                                <span>Orders &amp; Support ({orders.length})</span>
+                            </button>
 
-                    <button
-                        type="button"
-                        className="nav-btn"
-                        onClick={() => navigate("/orders")}
-                    >
-                        <Truck size={17} aria-hidden="true" />
-                        <span>Track Orders</span>
-                    </button>
+                            <button
+                                type="button"
+                                className="nav-btn"
+                                onClick={() => navigate("/orders")}
+                            >
+                                <Truck size={17} aria-hidden="true" />
+                                <span>Track Orders</span>
+                            </button>
 
-                    <button
-                        type="button"
-                        className="nav-btn"
-                        onClick={() => navigate("/seller")}
-                    >
-                        <Store size={17} aria-hidden="true" />
-                        <span>Seller Hub</span>
-                    </button>
+                            <button
+                                type="button"
+                                className="nav-btn"
+                                onClick={() => navigate("/saved-items")}
+                            >
+                                <Heart size={17} aria-hidden="true" />
+                                <span>Watchlist ({watchlistCount})</span>
+                            </button>
+                        </>
+                    )}
 
-                    <button
-                        type="button"
-                        className="nav-btn"
-                        onClick={() => navigate("/saved-items")}
-                    >
-                        <Heart size={17} aria-hidden="true" />
-                        <span>Watchlist ({watchlistCount})</span>
-                    </button>
+                    {(profileData.is_seller || profileData.is_staff) && (
+                        <button
+                            type="button"
+                            className="nav-btn"
+                            onClick={() => navigate("/seller")}
+                        >
+                            <Store size={17} aria-hidden="true" />
+                            <span>Seller Hub</span>
+                        </button>
+                    )}
 
                     {profileData.is_staff && (
                         <>
@@ -251,45 +262,51 @@ const Profile = () => {
                         <p className="profile-kicker">ACCOUNT DASHBOARD</p>
                         <h1>{activeTab === "overview" ? "My Account" : "Orders & Support"}</h1>
                     </div>
-                    <button type="button" onClick={() => navigate("/")} className="btn btn-secondary btn-sm">
+                    <button
+                        type="button"
+                        onClick={() => navigate(isSellerOnly ? "/seller" : "/")}
+                        className="btn btn-secondary btn-sm"
+                    >
                         <ArrowLeft size={15} aria-hidden="true" />
-                        <span>Back to Shop</span>
+                        <span>{isSellerOnly ? "Back to Seller Hub" : "Back to Shop"}</span>
                     </button>
                 </header>
 
                 {activeTab === "overview" ? (
                     <>
-                        <div className="profile-stats-grid">
-                            <Link to="/orders" className="stat-card stat-card-link">
-                                <div className="stat-icon">
-                                    <Package size={19} aria-hidden="true" />
-                                </div>
-                                <div className="stat-info">
-                                    <h3>Total Orders</h3>
-                                    <p>{orders.length}</p>
-                                </div>
-                            </Link>
+                        {!isSellerOnly && (
+                            <div className="profile-stats-grid">
+                                <Link to="/orders" className="stat-card stat-card-link">
+                                    <div className="stat-icon">
+                                        <Package size={19} aria-hidden="true" />
+                                    </div>
+                                    <div className="stat-info">
+                                        <h3>Total Orders</h3>
+                                        <p>{orders.length}</p>
+                                    </div>
+                                </Link>
 
-                            <Link to="/cart" className="stat-card stat-card-link">
-                                <div className="stat-icon">
-                                    <ShoppingBag size={19} aria-hidden="true" />
-                                </div>
-                                <div className="stat-info">
-                                    <h3>Items in Bag</h3>
-                                    <p>{bagCount}</p>
-                                </div>
-                            </Link>
+                                <Link to="/cart" className="stat-card stat-card-link">
+                                    <div className="stat-icon">
+                                        <ShoppingBag size={19} aria-hidden="true" />
+                                    </div>
+                                    <div className="stat-info">
+                                        <h3>Items in Bag</h3>
+                                        <p>{bagCount}</p>
+                                    </div>
+                                </Link>
 
-                            <Link to="/saved-items" className="stat-card stat-card-link">
-                                <div className="stat-icon">
-                                    <Heart size={19} aria-hidden="true" />
-                                </div>
-                                <div className="stat-info">
-                                    <h3>Saved Items</h3>
-                                    <p>{watchlistCount}</p>
-                                </div>
-                            </Link>
-                        </div>
+                                <Link to="/saved-items" className="stat-card stat-card-link">
+                                    <div className="stat-icon">
+                                        <Heart size={19} aria-hidden="true" />
+                                    </div>
+                                    <div className="stat-info">
+                                        <h3>Saved Items</h3>
+                                        <p>{watchlistCount}</p>
+                                    </div>
+                                </Link>
+                            </div>
+                        )}
 
                         <div className="profile-content-grid">
                             <section className="profile-section">

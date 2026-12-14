@@ -12,7 +12,9 @@ const SignupPage = () => {
         password: "",
         password2: "",
         email: "",
-        phone_number: ""
+        phone_number: "",
+        is_seller: false,
+        store_name: "",
     });
     const [msg, setMsg] = useState("");
     const [isSuccess, setIsSuccess] = useState(false);
@@ -90,6 +92,42 @@ const SignupPage = () => {
                     </div>
 
                     <form onSubmit={handleSubmit} className="login-form">
+                        <div className="field-group">
+                            <span className="field-label">Account Type</span>
+                            <div className="role-toggle-grid" role="radiogroup" aria-label="Account role">
+                                <button
+                                    type="button"
+                                    className={`role-toggle-btn ${!form.is_seller ? "is-active" : ""}`}
+                                    onClick={() => setForm((prev) => ({ ...prev, is_seller: false }))}
+                                >
+                                    Shopper Account
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`role-toggle-btn ${form.is_seller ? "is-active" : ""}`}
+                                    onClick={() => setForm((prev) => ({ ...prev, is_seller: true }))}
+                                >
+                                    Seller Account
+                                </button>
+                            </div>
+                        </div>
+
+                        {form.is_seller && (
+                            <div className="field-group">
+                                <label htmlFor="store_name" className="field-label">Store Name (Optional)</label>
+                                <input
+                                    type="text"
+                                    id="store_name"
+                                    name="store_name"
+                                    placeholder="e.g. Studio Craft Goods"
+                                    value={form.store_name}
+                                    onChange={handleChange}
+                                    maxLength={120}
+                                    className="field-input"
+                                />
+                            </div>
+                        )}
+
                         <div className="field-group">
                             <label htmlFor="username" className="field-label">Username</label>
                             <input

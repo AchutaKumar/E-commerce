@@ -36,8 +36,13 @@ const Login = () => {
             const data = await res.json();
             if (res.ok) {
                 saveToken(data);
-                showToast("Welcome back to LoyalKart.", "success");
-                navigate("/");
+                if (data.is_seller && !data.is_staff) {
+                    showToast("Welcome to your Seller Hub.", "success");
+                    navigate("/seller");
+                } else {
+                    showToast("Welcome back to LoyalKart.", "success");
+                    navigate("/");
+                }
             } else {
                 setMsg(data.detail || "Invalid username or password.");
                 setLoading(false);

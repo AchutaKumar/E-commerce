@@ -8,12 +8,16 @@ export const saveToken = (token) => {
     if (token && token.is_staff !== undefined) {
         localStorage.setItem('is_staff', token.is_staff ? 'true' : 'false');
     }
+    if (token && token.is_seller !== undefined) {
+        localStorage.setItem('is_seller', token.is_seller ? 'true' : 'false');
+    }
 };
 
 export const clearToken = () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('is_staff');
+    localStorage.removeItem('is_seller');
 };
 
 export const getAccessToken = () => {
@@ -52,6 +56,14 @@ export const isAuthenticated = () => {
 
 export const isAdminUser = () => {
     return localStorage.getItem('is_staff') === 'true';
+};
+
+export const isSellerUser = () => {
+    return localStorage.getItem('is_seller') === 'true';
+};
+
+export const isSellerOnlyUser = () => {
+    return isAuthenticated() && isSellerUser() && !isAdminUser();
 };
 
 export const authFetch = async (url, options = {}) => {

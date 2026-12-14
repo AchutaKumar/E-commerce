@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { authFetch, getAccessToken, isAuthenticated } from '../utils/auth';
+import { authFetch, getAccessToken, isAuthenticated, isSellerOnlyUser } from '../utils/auth';
 import { apiUrl } from '../utils/api';
 import { useToast } from './ToastContext';
 
@@ -16,7 +16,7 @@ export const NotificationProvider = ({ children }) => {
 
   const refreshNotifications = useCallback(
     async ({ announceNew = true } = {}) => {
-      if (!isAuthenticated()) {
+      if (!isAuthenticated() || isSellerOnlyUser()) {
         setNotifications([]);
         setUnreadCount(0);
         knownIdsRef.current = new Set();
@@ -63,7 +63,7 @@ export const NotificationProvider = ({ children }) => {
     let active = true;
 
     const load = async () => {
-      if (!isAuthenticated()) {
+      if (!isAuthenticated() || isSellerOnlyUser()) {
         setNotifications([]);
         setUnreadCount(0);
         knownIdsRef.current = new Set();

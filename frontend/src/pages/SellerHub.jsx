@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
     AlertCircle,
     ArrowLeft,
@@ -18,7 +18,7 @@ import {
     UploadCloud,
     X,
 } from "lucide-react";
-import { authFetch } from "../utils/auth";
+import { authFetch, isSellerOnlyUser } from "../utils/auth";
 import { apiUrl } from "../utils/api";
 import { useToast } from "../context/ToastContext";
 import { useNotifications } from "../context/NotificationContext";
@@ -53,12 +53,18 @@ const EMPTY_PRODUCT_FORM = {
 
 function SellerHub() {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const { showToast } = useToast();
     const { refreshNotifications } = useNotifications();
+    const isSellerOnly = isSellerOnlyUser();
 
     usePageTitle("Seller Hub — LoyalKart");
 
-    const [activeTab, setActiveTab] = useState("products");
+    const tabParam = searchParams.get("tab");
+    const activeTab = ["products", "upload", "orders"].includes(tabParam) ? tabParam : "products";
+    const setActiveTab = (tab) => {
+        setSearchParams(tab === "products" ? {} : { tab });
+    };
     const [loading, setLoading] = useState(true);
     const [storeName, setStoreName] = useState("");
     const [storeDraft, setStoreDraft] = useState("");
@@ -456,10 +462,17 @@ function SellerHub() {
         <div className="seller-hub-wrapper">
             <div className="seller-hub-container">
                 <div className="page-breadcrumb-bar">
-                    <button type="button" onClick={() => navigate("/")} className="back-btn">
-                        <ArrowLeft size={16} aria-hidden="true" />
-                        <span>Back to Shop</span>
-                    </button>
+                    {isSellerOnly ? (
+                        <Link to="/profile" className="back-btn">
+                            <Store size={15} aria-hidden="true" />
+                            <span>Seller Account Settings</span>
+                        </Link>
+                    ) : (
+                        <button type="button" onClick={() => navigate("/")} className="back-btn">
+                            <ArrowLeft size={16} aria-hidden="true" />
+                            <span>Back to Shop</span>
+                        </button>
+                    )}
 
                     <button
                         type="button"
@@ -677,13 +690,15 @@ function SellerHub() {
                                                     <Edit3 size={14} aria-hidden="true" />
                                                     <span>Edit Details</span>
                                                 </button>
-                                                <Link
-                                                    to={`/products/${product.id}`}
-                                                    className="btn btn-secondary btn-sm"
-                                                >
-                                                    <ExternalLink size={14} aria-hidden="true" />
-                                                    <span>View</span>
-                                                </Link>
+                                                {!isSellerOnly && (
+                                                    <Link
+                                                        to={`/products/${product.id}`}
+                                                        className="btn btn-secondary btn-sm"
+                                                    >
+                                                        <ExternalLink size={14} aria-hidden="true" />
+                                                        <span>View</span>
+                                                    </Link>
+                                                )}
                                                 <button
                                                     type="button"
                                                     className="btn btn-ghost btn-sm seller-delete-btn"
@@ -922,10 +937,12 @@ function SellerHub() {
                                                     )}
                                                 </div>
 
-                                                <Link to={`/orders/${order.id}`} className="btn btn-secondary btn-sm">
-                                                    <Truck size={14} aria-hidden="true" />
-                                                    <span>View Tracking</span>
-                                                </Link>
+                                                {!isSellerOnly && (
+                                                    <Link to={`/orders/${order.id}`} className="btn btn-secondary btn-sm">
+                                                        <Truck size={14} aria-hidden="true" />
+                                                        <span>View Tracking</span>
+                                                    </Link>
+                                                )}
                                             </div>
 
                                             <div className="seller-order-items-box">

@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail, Clock, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext.jsx';
+import { isSellerOnlyUser } from '../utils/auth.js';
 import '../static/Footer.css';
 
 export default function Footer() {
   const { showToast } = useToast();
   const [subscribedEmail, setSubscribedEmail] = useState('');
+  const isSellerOnly = isSellerOnlyUser();
 
   const handleSubscribe = (e) => {
     e.preventDefault();
@@ -16,6 +18,24 @@ export default function Footer() {
     showToast(`Subscribed ${email} to the LoyalKart edit.`, 'success');
     e.target.reset();
   };
+
+  if (isSellerOnly) {
+    return (
+      <footer className="footer">
+        <div className="footer-bottom">
+          <div className="footer-bottom-inner">
+            <p>&copy; {new Date().getFullYear()} LoyalKart Seller Center &middot; Inventory &amp; Dispatch Portal</p>
+            <div className="payment-methods">
+              <Link to="/seller" className="payment-badge">My Products</Link>
+              <Link to="/seller?tab=upload" className="payment-badge">Upload Product</Link>
+              <Link to="/seller?tab=orders" className="payment-badge">Customer Orders</Link>
+              <Link to="/profile" className="payment-badge">Account</Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="footer">

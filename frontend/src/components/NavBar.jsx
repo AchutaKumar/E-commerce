@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, NavLink, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Search,
     ShoppingBag,
@@ -15,7 +15,7 @@ import {
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { useNotifications } from "../context/NotificationContext.jsx";
-import { clearToken, isAuthenticated, isAdminUser } from "../utils/auth.js";
+import { clearToken, isAuthenticated, isAdminUser, isSellerUser } from "../utils/auth.js";
 import { getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist.js";
 import "../static/NavBar.css";
 
@@ -38,8 +38,10 @@ const NavBar = () => {
     const { showToast } = useToast();
     const { notifications, unreadCount, markAsRead, markAllRead } = useNotifications();
     const navigate = useNavigate();
+    const location = useLocation();
     const [searchParams] = useSearchParams();
     const urlQuery = searchParams.get("q") || "";
+    const sellerTab = searchParams.get("tab") || "products";
 
     const [searchQuery, setSearchQuery] = useState(urlQuery);
     const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
@@ -96,6 +98,8 @@ const NavBar = () => {
     const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
     const isLoggedIn = isAuthenticated();
     const isAdmin = isAdminUser();
+    const isSeller = isSellerUser();
+    const isSellerOnly = isLoggedIn && isSeller && !isAdmin;
 
     const handleLogout = () => {
         clearToken();
@@ -135,49 +139,82 @@ const NavBar = () => {
     return (
         <header className="navbar-wrapper">
             <div className="announcement-bar">
-                <p>Complimentary standard shipping on orders over $50 &middot; 30-day easy returns</p>
+                <p>
+                    {isSellerOnly
+                        ? "LoyalKart Seller Center · Manage your catalog, stock levels, and buyer dispatch"
+                        : "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
+                </p>
             </div>
             <nav className="navbar" aria-label="Primary">
-                <Link to="/" className="navbar-logo" aria-label="LoyalKart Home">
+                <Link
+                    to={isSellerOnly ? "/seller" : "/"}
+                    className="navbar-logo"
+                    aria-label={isSellerOnly ? "LoyalKart Seller Center" : "LoyalKart Home"}
+                >
                     <span className="navbar-logo-mark" aria-hidden="true">LK</span>
                     <span>LoyalKart</span>
                 </Link>
 
-                <div className="navbar-links" aria-label="Main navigation">
-                    <NavLink to="/" end className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                        Shop
-                    </NavLink>
-                    <NavLink to="/saved-items" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                        <span>Saved</span>
-                        {watchlistCount > 0 && (
-                            <span className="navbar-link-count" aria-label={`${watchlistCount} saved items`}>
-                                {watchlistCount}
-                            </span>
-                        )}
-                    </NavLink>
-                    {isLoggedIn && (
-                        <>
+                {isSellerOnly ? (
+                    <div className="navbar-links" aria-label="Seller workspace navigation">
+                        <Link
+                            to="/seller"
+                            className={`navbar-link${
+                                location.pathname === "/seller" && sellerTab === "products" ? " active" : ""
+                            }`}
+                        >
+                            My Products
+                        </Link>
+                        <Link
+                            to="/seller?tab=upload"
+                            className={`navbar-link${
+                                location.pathname === "/seller" && sellerTab === "upload" ? " active" : ""
+                            }`}
+                        >
+                            Upload Product
+                        </Link>
+                        <Link
+                            to="/seller?tab=orders"
+                            className={`navbar-link${
+                                location.pathname === "/seller" && sellerTab === "orders" ? " active" : ""
+                            }`}
+                        >
+                            Customer Orders
+                        </Link>
+                    </div>
+                ) : (
+                    <div className="navbar-links" aria-label="Main navigation">
+                        <NavLink to="/" end className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                            Shop
+                        </NavLink>
+                        <NavLink to="/saved-items" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                            <span>Saved</span>
+                            {watchlistCount > 0 && (
+                                <span className="navbar-link-count" aria-label={`${watchlistCount} saved items`}>
+                                    {watchlistCount}
+                                </span>
+                            )}
+                        </NavLink>
+                        {isLoggedIn && (
                             <NavLink to="/orders" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
                                 Orders
                             </NavLink>
-                            <NavLink to="/seller" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                                Seller
-                            </NavLink>
-                        </>
-                    )}
-                    <NavLink to="/shipping-info" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                        Shipping
-                    </NavLink>
-                    <NavLink to="/about" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
-                        About
-                    </NavLink>
-                </div>
+                        )}
+                        <NavLink to="/shipping-info" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                            Shipping
+                        </NavLink>
+                        <NavLink to="/about" className={({ isActive }) => `navbar-link${isActive ? " active" : ""}`}>
+                            About
+                        </NavLink>
+                    </div>
+                )}
 
-                <form
-                    className={`navbar-search ${isMobileSearchOpen ? "mobile-open" : ""}`}
-                    onSubmit={handleSearch}
-                    role="search"
-                >
+                {!isSellerOnly && (
+                    <form
+                        className={`navbar-search ${isMobileSearchOpen ? "mobile-open" : ""}`}
+                        onSubmit={handleSearch}
+                        role="search"
+                    >
                     <button
                         type="button"
                         className="navbar-search-btn search-back-btn"
@@ -217,20 +254,24 @@ const NavBar = () => {
                         <span>Search</span>
                     </button>
                 </form>
+                )}
 
                 <div className="navbar-right">
-                    <button
-                        type="button"
-                        className="navbar-icon-btn mobile-search-toggle"
-                        onClick={() => setIsMobileSearchOpen(true)}
-                        aria-label="Open search"
-                    >
-                        <Search size={18} />
-                    </button>
+                    {!isSellerOnly && (
+                        <button
+                            type="button"
+                            className="navbar-icon-btn mobile-search-toggle"
+                            onClick={() => setIsMobileSearchOpen(true)}
+                            aria-label="Open search"
+                        >
+                            <Search size={18} />
+                        </button>
+                    )}
 
                     {isLoggedIn ? (
                         <>
-                            <div className="navbar-notif-wrap" ref={notifRef}>
+                            {!isSellerOnly && (
+                                <div className="navbar-notif-wrap" ref={notifRef}>
                                 <button
                                     type="button"
                                     className={`navbar-icon-btn ${isNotifOpen ? "is-open" : ""}`}
@@ -294,19 +335,22 @@ const NavBar = () => {
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                                </div>
+                            )}
 
-                            <Link
-                                to="/cart"
-                                className="navbar-icon-btn navbar-cart"
-                                aria-label={`Shopping bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
-                                title="Shopping Bag"
-                            >
-                                <ShoppingBag size={18} />
-                                {cartCount > 0 && (
-                                    <span className="navbar-cart-badge">{cartCount}</span>
-                                )}
-                            </Link>
+                            {!isSellerOnly && (
+                                <Link
+                                    to="/cart"
+                                    className="navbar-icon-btn navbar-cart"
+                                    aria-label={`Shopping bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
+                                    title="Shopping Bag"
+                                >
+                                    <ShoppingBag size={18} />
+                                    {cartCount > 0 && (
+                                        <span className="navbar-cart-badge">{cartCount}</span>
+                                    )}
+                                </Link>
+                            )}
 
                             {isAdmin && (
                                 <Link

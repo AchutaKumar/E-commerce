@@ -99,10 +99,22 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     phone_number = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=20
     )
+    is_seller = serializers.BooleanField(write_only=True, required=False, default=False)
+    store_name = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=120
+    )
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'password2', 'phone_number']
+        fields = [
+            'username',
+            'email',
+            'password',
+            'password2',
+            'phone_number',
+            'is_seller',
+            'store_name',
+        ]
 
     def validate(self, data):
         if data.get('password') != data.get('password2'):
@@ -121,10 +133,17 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         phone_number = validated_data.pop('phone_number', '')
+        is_seller = bool(validated_data.pop('is_seller', False))
+        store_name = validated_data.pop('store_name', '').strip()
         validated_data.pop('password2')
         with transaction.atomic():
             user = User.objects.create_user(**validated_data)
-            UserProfile.objects.create(user=user, phone_number=phone_number)
+            UserProfile.objects.create(
+                user=user,
+                phone_number=phone_number,
+                is_seller=is_seller,
+                store_name=store_name if is_seller else '',
+            )
         return user
 
 
@@ -351,4 +370,9 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
         data['is_staff'] = self.user.is_staff
+        data['is_seller'] = bool(
+            UserProfile.objects.filter(user=self.user)
+            .values_list('is_seller', flat=True)
+            .first()
+        )
         return data

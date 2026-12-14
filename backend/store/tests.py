@@ -683,3 +683,27 @@ class StoreAPITests(TestCase):
 				format='json',
 			)
 			self.assertEqual(locked.status_code, 400)
+
+	def test_seller_registration_and_login_return_is_seller_flag(self):
+		reg = APIClient().post(
+			'/api/register/',
+			{
+				'username': 'atelier-seller',
+				'email': 'atelier@example.com',
+				'password': 'ASeparate-complex-4821!',
+				'password2': 'ASeparate-complex-4821!',
+				'is_seller': True,
+				'store_name': 'Atelier Studio',
+			},
+			format='json',
+		)
+		self.assertEqual(reg.status_code, 201)
+
+		login = APIClient().post(
+			'/api/login/',
+			{'username': 'atelier-seller', 'password': 'ASeparate-complex-4821!'},
+			format='json',
+		)
+		self.assertEqual(login.status_code, 200)
+		self.assertTrue(login.data['is_seller'])
+		self.assertFalse(login.data['is_staff'])

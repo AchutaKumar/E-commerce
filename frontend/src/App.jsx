@@ -1,4 +1,4 @@
-import { HashRouter as Router, Routes, Route } from "react-router-dom";
+import { HashRouter as Router, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import ProductList from "./pages/ProductList";
 import ProductDetail from "./pages/ProductDetails";
 import NavBar from "./components/NavBar";
@@ -25,8 +25,12 @@ import { CartProvider } from "./context/CardContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { useEffect } from "react";
-import { getAccessToken, clearToken } from "./utils/auth";
+import { getAccessToken, clearToken, isSellerOnlyUser } from "./utils/auth";
 import { apiUrl } from "./utils/api";
+
+const CustomerRoute = () => {
+  return isSellerOnlyUser() ? <Navigate to="/seller" replace /> : <Outlet />;
+};
 
 const App = () => {
   useEffect(() => {
@@ -46,6 +50,14 @@ const App = () => {
           if (res.status === 401 || res.status === 403) {
             clearToken();
             window.location.reload();
+          } else if (res.ok) {
+            const profile = await res.json();
+            if (profile.is_staff !== undefined) {
+              localStorage.setItem('is_staff', profile.is_staff ? 'true' : 'false');
+            }
+            if (profile.is_seller !== undefined) {
+              localStorage.setItem('is_seller', profile.is_seller ? 'true' : 'false');
+            }
           }
         } catch {
           // Network errors or backend unreachable, ignore
@@ -66,20 +78,26 @@ const App = () => {
               <NavBar />
               <main id="main-content" className="app-main">
                 <Routes>
-                  <Route path="/" element={<ProductList />} />
-                  <Route path="/products/:id" element={<ProductDetail />} />
-                  <Route path="/about" element={<About />} />
-                  <Route path="/shipping-info" element={<ShippingInfo />} />
-                  <Route path="/saved-items" element={<SavedItems />} />
+                  <Route element={<CustomerRoute />}>
+                    <Route path="/" element={<ProductList />} />
+                    <Route path="/products/:id" element={<ProductDetail />} />
+                    <Route path="/about" element={<About />} />
+                    <Route path="/shipping-info" element={<ShippingInfo />} />
+                    <Route path="/saved-items" element={<SavedItems />} />
+
+                    <Route element={<PrivateRouter />}>
+                      <Route path="/cart" element={<CartPage />} />
+                      <Route path="/checkout" element={<CheakoutPage />} />
+                      <Route path="/orders" element={<OrderTracking />} />
+                      <Route path="/orders/:id" element={<OrderTracking />} />
+                    </Route>
+                  </Route>
+
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<SignupPage />} />
 
                   <Route element={<PrivateRouter />}>
-                    <Route path="/cart" element={<CartPage />} />
-                    <Route path="/checkout" element={<CheakoutPage />} />
                     <Route path="/profile" element={<Profile />} />
-                    <Route path="/orders" element={<OrderTracking />} />
-                    <Route path="/orders/:id" element={<OrderTracking />} />
                     <Route path="/seller" element={<SellerHub />} />
                   </Route>
 
