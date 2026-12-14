@@ -1,33 +1,57 @@
-import { Link, useNavigate } from "react-router-dom";
-import { clearToken, getAccessToken } from '../utils/auth.js';
-import { API_BASE_URL, apiUrl } from '../utils/api.js';
-import { useCart } from '../context/CardContext.jsx';
-import '../static/Profile.css';
 import { useState, useEffect } from "react";
-import React from "react";
-import * as Icon from '../components/Icons.jsx';
-import { ProfileSkeleton } from '../components/SkeletonLoader';
-
+import { Link, useNavigate } from "react-router-dom";
+import {
+    User,
+    Package,
+    Heart,
+    LogOut,
+    ShoppingBag,
+    ArrowLeft,
+    Truck,
+    Info,
+    Mail,
+    Copy,
+    ShieldCheck,
+    AlertCircle,
+    CheckCircle2
+} from "lucide-react";
+import { clearToken, getAccessToken } from "../utils/auth.js";
+import { apiUrl } from "../utils/api.js";
+import { useCart } from "../context/CardContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+import { usePageTitle } from "../utils/usePageTitle.js";
+import { getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist.js";
+import { ProfileSkeleton } from "../components/SkeletonLoader";
+import "../static/Profile.css";
 
 const Profile = () => {
     const [profileData, setProfileData] = useState(null);
+    const [activeTab, setActiveTab] = useState("overview");
     const [isEditing, setIsEditing] = useState(false);
-    const [editForm, setEditForm] = useState({ username: '', email: '', phone_number: '' });
-    const [errorMsg, setErrorMsg] = useState('');
-    const [watchlistCount, setWatchlistCount] = useState(0);
+    const [saving, setSaving] = useState(false);
+    const [editForm, setEditForm] = useState({ username: "", email: "", phone_number: "" });
+    const [errorMsg, setErrorMsg] = useState("");
+    const [watchlistCount, setWatchlistCount] = useState(() => getWatchlist().length);
+
     const navigate = useNavigate();
-    const { clearCart } = useCart();
+    const { cartItems, clearCart } = useCart();
+    const { showToast } = useToast();
+
+    usePageTitle("My Account");
+
+    const bagCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
     const handleLogout = () => {
         clearToken();
         clearCart();
-        navigate('/login');
+        showToast("Signed out successfully.", "info");
+        navigate("/login");
     };
 
     useEffect(() => {
         const fetchProfile = async () => {
             try {
-                const res = await fetch(apiUrl('/api/profile/'), {
+                const res = await fetch(apiUrl("/api/profile/"), {
                     method: "GET",
                     headers: {
                         "Content-Type": "application/json",
@@ -36,19 +60,23 @@ const Profile = () => {
                 });
                 const data = await res.json();
                 setProfileData(data);
-                setEditForm({ username: data.username, email: data.email, phone_number: data.phone_number || '' });
+                setEditForm({
+                    username: data.username || "",
+                    email: data.email || "",
+                    phone_number: data.phone_number || ""
+                });
                 if (data && data.is_staff !== undefined) {
-                    localStorage.setItem('is_staff', data.is_staff ? 'true' : 'false');
+                    localStorage.setItem("is_staff", data.is_staff ? "true" : "false");
                 }
             } catch (error) {
                 console.error("Error fetching profile:", error);
             }
         };
         fetchProfile();
-        
-        // Load watchlist count from localStorage
-        const watchlist = JSON.parse(localStorage.getItem('watchlist') || '[]');
-        setWatchlistCount(watchlist.length);
+
+        const syncWatchlist = () => setWatchlistCount(getWatchlist().length);
+        window.addEventListener(WATCHLIST_EVENT, syncWatchlist);
+        return () => window.removeEventListener(WATCHLIST_EVENT, syncWatchlist);
     }, []);
 
     const initials = profileData?.username?.slice(0, 2).toUpperCase() ?? "?";
@@ -57,25 +85,27 @@ const Profile = () => {
         return String(email)
             .toLowerCase()
             .match(
-                /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|.(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
+                /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
             );
     };
 
-    const handleSaveProfile = async () => {
-        setErrorMsg('');
-        
+    const handleSaveProfile = async (e) => {
+        e?.preventDefault();
+        setErrorMsg("");
+
         if (!editForm.username.trim()) {
-            setErrorMsg('Username cannot be empty.');
-            return;
-        }
-        
-        if (!validateEmail(editForm.email)) {
-            setErrorMsg('Please enter a valid email address.');
+            setErrorMsg("Username cannot be empty.");
             return;
         }
 
+        if (!validateEmail(editForm.email)) {
+            setErrorMsg("Please enter a valid email address.");
+            return;
+        }
+
+        setSaving(true);
         try {
-            const res = await fetch(apiUrl('/api/profile/'), {
+            const res = await fetch(apiUrl("/api/profile/"), {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
@@ -87,12 +117,25 @@ const Profile = () => {
             if (res.ok) {
                 setProfileData(data);
                 setIsEditing(false);
+                showToast("Profile updated successfully.", "success");
             } else {
-                setErrorMsg(data.error || "Failed to update profile.");
+                const errText = data.error || Object.values(data).flat().join(" ") || "Failed to update profile.";
+                setErrorMsg(errText);
             }
         } catch (error) {
             console.error("Error updating profile:", error);
             setErrorMsg("A network error occurred. Please try again.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleCopySupportEmail = async () => {
+        try {
+            await navigator.clipboard.writeText("support@loyalkart.com");
+            showToast("Copied support@loyalkart.com to clipboard.", "success");
+        } catch {
+            showToast("Contact us at support@loyalkart.com.", "info");
         }
     };
 
@@ -105,138 +148,297 @@ const Profile = () => {
             <aside className="profile-sidebar">
                 <div className="profile-sidebar-header">
                     <div className="profile-avatar-large">{initials}</div>
-                    <h2 className="profile-name">{profileData.username}</h2>
-                    <p className="profile-email">{profileData.email}</p>
-                    <span className="tier-badge">Silver Member</span>
+                    <div className="profile-identity">
+                        <h2 className="profile-name">{profileData.username}</h2>
+                        <p className="profile-email">{profileData.email}</p>
+                    </div>
+                    <span className="tier-badge">
+                        {profileData.is_staff ? "Store Admin" : "Member"}
+                    </span>
                 </div>
 
-                <nav className="profile-nav">
-                    <button className="nav-btn active">
-                        <span className="nav-icon"><Icon.UserIcon /></span> Overview
+                <nav className="profile-nav" aria-label="Account sections">
+                    <button
+                        type="button"
+                        className={`nav-btn ${activeTab === "overview" ? "active" : ""}`}
+                        onClick={() => setActiveTab("overview")}
+                    >
+                        <User size={17} aria-hidden="true" />
+                        <span>Overview</span>
                     </button>
-                    <button className="nav-btn" onClick={() => alert("Orders coming soon!")}>
-                        <span className="nav-icon"><Icon.PackageIcon /></span> My Orders
+
+                    <button
+                        type="button"
+                        className={`nav-btn ${activeTab === "support" ? "active" : ""}`}
+                        onClick={() => setActiveTab("support")}
+                    >
+                        <Package size={17} aria-hidden="true" />
+                        <span>Orders &amp; Support</span>
                     </button>
-                    <button className="nav-btn" onClick={() => navigate('/saved-items')}>
-                        <span className="nav-icon"><Icon.HeartIcon /></span> Watchlist ({watchlistCount})
+
+                    <button
+                        type="button"
+                        className="nav-btn"
+                        onClick={() => navigate("/saved-items")}
+                    >
+                        <Heart size={17} aria-hidden="true" />
+                        <span>Watchlist ({watchlistCount})</span>
                     </button>
-                    <button className="nav-btn" onClick={() => alert("Settings coming soon!")}>
-                        <span className="nav-icon"><Icon.SettingsIcon /></span> Settings
-                    </button>
-                    <div className="nav-divider"></div>
-                    <button className="nav-btn logout" onClick={handleLogout}>
-                        <span className="nav-icon"><Icon.LogOutIcon /></span> Sign Out
+
+                    {profileData.is_staff && (
+                        <button
+                            type="button"
+                            className="nav-btn"
+                            onClick={() => navigate("/admin/add-product")}
+                        >
+                            <ShieldCheck size={17} aria-hidden="true" />
+                            <span>Add Product</span>
+                        </button>
+                    )}
+
+                    <div className="nav-divider" />
+
+                    <button type="button" className="nav-btn logout" onClick={handleLogout}>
+                        <LogOut size={17} aria-hidden="true" />
+                        <span>Sign Out</span>
                     </button>
                 </nav>
             </aside>
 
-            <main className="profile-main-content">
+            <div className="profile-main-content">
                 <header className="profile-top-bar">
-                    <h1>My Account</h1>
-                    <button onClick={() => navigate('/')} className="back-to-shop-btn">
-                        ← Back to Shopping
+                    <div>
+                        <p className="profile-kicker">ACCOUNT DASHBOARD</p>
+                        <h1>{activeTab === "overview" ? "My Account" : "Orders & Support"}</h1>
+                    </div>
+                    <button type="button" onClick={() => navigate("/")} className="btn btn-secondary btn-sm">
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        <span>Back to Shop</span>
                     </button>
                 </header>
 
-                <div className="profile-stats-grid">
-                    <div className="stat-card">
-                        <div className="stat-icon"><Icon.ShoppingBagIcon /></div>
-                        <div className="stat-info">
-                            <h3>Total Orders</h3>
-                            <p>0</p>
-                        </div>
-                    </div>
-                    <div className="stat-card">
-                        <div className="stat-icon"><Icon.StarIcon /></div>
-                        <div className="stat-info">
-                            <h3>Reward Points</h3>
-                            <p>150</p>
-                        </div>
-                    </div>
-                    <div className="stat-card">
-                        <div className="stat-icon"><Icon.HeartIcon /></div>
-                        <div className="stat-info">
-                            <h3>Saved Items</h3>
-                            <p>{watchlistCount}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="profile-content-grid">
-                    <section className="profile-section">
-                        <div className="section-header">
-                            <h2>Personal Information</h2>
-                            {isEditing ? (
-                                <div style={{ display: 'flex', gap: '10px' }}>
-                                    <button className="edit-btn" style={{color: '#9ca3af'}} onClick={() => { setIsEditing(false); setErrorMsg(''); setEditForm({username: profileData.username, email: profileData.email, phone_number: profileData.phone_number || ''}); }}>Cancel</button>
-                                    <button className="edit-btn" onClick={handleSaveProfile}>Save</button>
+                {activeTab === "overview" ? (
+                    <>
+                        <div className="profile-stats-grid">
+                            <Link to="/cart" className="stat-card stat-card-link">
+                                <div className="stat-icon">
+                                    <ShoppingBag size={19} aria-hidden="true" />
                                 </div>
-                            ) : (
-                                <button className="edit-btn" onClick={() => setIsEditing(true)}>Edit</button>
-                            )}
-                        </div>
-                        
-                        {errorMsg && (
-                            <div className="profile-error-msg">
-                                <Icon.AlertIcon /> <span style={{marginLeft: '8px'}}>{errorMsg}</span>
-                            </div>
-                        )}
+                                <div className="stat-info">
+                                    <h3>Items in Bag</h3>
+                                    <p>{bagCount}</p>
+                                </div>
+                            </Link>
 
-                        <div className="info-grid">
-                            <div className="info-item">
-                                <label>Username</label>
-                                {isEditing ? (
-                                    <input type="text" value={editForm.username} onChange={e => setEditForm({...editForm, username: e.target.value})} className="profile-edit-input" />
-                                ) : (
-                                    <span>{profileData.username}</span>
-                                )}
-                            </div>
-                            <div className="info-item">
-                                <label>Email Address</label>
-                                {isEditing ? (
-                                    <input type="email" value={editForm.email} onChange={e => setEditForm({...editForm, email: e.target.value})} className="profile-edit-input" />
-                                ) : (
-                                    <span>{profileData.email}</span>
-                                )}
-                            </div>
-                            <div className="info-item">
-                                <label>Phone Number</label>
-                                {isEditing ? (
-                                    <input type="tel" value={editForm.phone_number} onChange={e => setEditForm({...editForm, phone_number: e.target.value})} className="profile-edit-input" />
-                                ) : (
-                                    <span className={profileData.phone_number ? "" : "empty-state"}>{profileData.phone_number || "Not provided"}</span>
-                                )}
-                            </div>
-                            <div className="info-item">
-                                <label>Shipping Address</label>
-                                <span className="empty-state">Not set</span>
-                            </div>
-                        </div>
-                    </section>
+                            <Link to="/saved-items" className="stat-card stat-card-link">
+                                <div className="stat-icon">
+                                    <Heart size={19} aria-hidden="true" />
+                                </div>
+                                <div className="stat-info">
+                                    <h3>Saved Items</h3>
+                                    <p>{watchlistCount}</p>
+                                </div>
+                            </Link>
 
-                    <section className="profile-section">
-                        <h2>Quick Actions</h2>
-                        <div className="quick-action-grid-modern">
-                            <button className="modern-action-card" onClick={() => alert("Track Order coming soon!")}>
-                                <div className="card-icon blue"><Icon.TruckIcon /></div>
-                                <span>Track Order</span>
-                            </button>
-                            <button className="modern-action-card" onClick={() => alert("Payment Methods coming soon!")}>
-                                <div className="card-icon green"><Icon.CreditCardIcon /></div>
-                                <span>Payments</span>
-                            </button>
-                            <button className="modern-action-card" onClick={() => alert("Returns coming soon!")}>
-                                <div className="card-icon orange"><Icon.RefreshIcon /></div>
-                                <span>Returns</span>
-                            </button>
-                            <button className="modern-action-card" onClick={() => alert("Support coming soon!")}>
-                                <div className="card-icon purple"><Icon.MessageIcon /></div>
-                                <span>Support</span>
-                            </button>
+                            <div className="stat-card">
+                                <div className="stat-icon">
+                                    <CheckCircle2 size={19} aria-hidden="true" />
+                                </div>
+                                <div className="stat-info">
+                                    <h3>Account Status</h3>
+                                    <p className="stat-status-text">Active</p>
+                                </div>
+                            </div>
                         </div>
-                    </section>
-                </div>
-            </main>
+
+                        <div className="profile-content-grid">
+                            <section className="profile-section">
+                                <div className="section-header">
+                                    <h2>Personal Information</h2>
+                                    {isEditing ? (
+                                        <div className="profile-edit-actions">
+                                            <button
+                                                type="button"
+                                                className="btn btn-ghost btn-sm"
+                                                onClick={() => {
+                                                    setIsEditing(false);
+                                                    setErrorMsg("");
+                                                    setEditForm({
+                                                        username: profileData.username || "",
+                                                        email: profileData.email || "",
+                                                        phone_number: profileData.phone_number || ""
+                                                    });
+                                                }}
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="btn btn-primary btn-sm"
+                                                onClick={handleSaveProfile}
+                                                disabled={saving}
+                                            >
+                                                {saving ? "Saving…" : "Save Changes"}
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className="btn btn-secondary btn-sm"
+                                            onClick={() => setIsEditing(true)}
+                                        >
+                                            Edit Profile
+                                        </button>
+                                    )}
+                                </div>
+
+                                {errorMsg && (
+                                    <div className="status-banner error profile-error-banner" role="alert">
+                                        <AlertCircle size={16} aria-hidden="true" />
+                                        <span>{errorMsg}</span>
+                                    </div>
+                                )}
+
+                                <form className="info-grid" onSubmit={handleSaveProfile}>
+                                    <div className="info-item">
+                                        <label htmlFor="profile-username">Username</label>
+                                        {isEditing ? (
+                                            <input
+                                                id="profile-username"
+                                                type="text"
+                                                value={editForm.username}
+                                                onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
+                                                className="field-input"
+                                            />
+                                        ) : (
+                                            <span>{profileData.username}</span>
+                                        )}
+                                    </div>
+
+                                    <div className="info-item">
+                                        <label htmlFor="profile-email">Email Address</label>
+                                        {isEditing ? (
+                                            <input
+                                                id="profile-email"
+                                                type="email"
+                                                value={editForm.email}
+                                                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                                                className="field-input"
+                                            />
+                                        ) : (
+                                            <span>{profileData.email}</span>
+                                        )}
+                                    </div>
+
+                                    <div className="info-item">
+                                        <label htmlFor="profile-phone">Phone Number</label>
+                                        {isEditing ? (
+                                            <input
+                                                id="profile-phone"
+                                                type="tel"
+                                                value={editForm.phone_number}
+                                                onChange={(e) => setEditForm({ ...editForm, phone_number: e.target.value })}
+                                                placeholder="Enter phone number"
+                                                className="field-input"
+                                            />
+                                        ) : (
+                                            <span className={profileData.phone_number ? "" : "empty-state"}>
+                                                {profileData.phone_number || "Not provided"}
+                                            </span>
+                                        )}
+                                    </div>
+                                </form>
+                            </section>
+
+                            <section className="profile-section">
+                                <div className="section-header">
+                                    <h2>Quick Destinations</h2>
+                                </div>
+                                <div className="quick-action-grid-modern">
+                                    <Link to="/saved-items" className="modern-action-card">
+                                        <div className="card-icon">
+                                            <Heart size={18} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <strong>Saved Watchlist</strong>
+                                            <span>{watchlistCount} {watchlistCount === 1 ? "item" : "items"} saved</span>
+                                        </div>
+                                    </Link>
+
+                                    <Link to="/cart" className="modern-action-card">
+                                        <div className="card-icon">
+                                            <ShoppingBag size={18} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <strong>Shopping Bag</strong>
+                                            <span>{bagCount} {bagCount === 1 ? "item" : "items"} ready</span>
+                                        </div>
+                                    </Link>
+
+                                    <Link to="/shipping-info" className="modern-action-card">
+                                        <div className="card-icon">
+                                            <Truck size={18} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <strong>Shipping &amp; Returns</strong>
+                                            <span>Delivery rates &amp; timelines</span>
+                                        </div>
+                                    </Link>
+
+                                    <Link to="/about" className="modern-action-card">
+                                        <div className="card-icon">
+                                            <Info size={18} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <strong>About LoyalKart</strong>
+                                            <span>Our story &amp; standards</span>
+                                        </div>
+                                    </Link>
+                                </div>
+                            </section>
+                        </div>
+                    </>
+                ) : (
+                    <div className="profile-content-grid">
+                        <section className="profile-section">
+                            <div className="section-header">
+                                <h2>Order Tracking &amp; Delivery</h2>
+                            </div>
+                            <p className="profile-support-copy">
+                                Once an order is placed at checkout, processing takes 1–2 business days. Shipping updates and tracking details are sent to your account email (<strong>{profileData.email}</strong>).
+                            </p>
+                            <div className="profile-support-actions">
+                                <Link to="/shipping-info" className="btn btn-secondary">
+                                    <Truck size={16} aria-hidden="true" />
+                                    <span>View Shipping Policy</span>
+                                </Link>
+                                <Link to="/" className="btn btn-primary">
+                                    <span>Continue Shopping</span>
+                                </Link>
+                            </div>
+                        </section>
+
+                        <section className="profile-section">
+                            <div className="section-header">
+                                <h2>Customer Support</h2>
+                            </div>
+                            <p className="profile-support-copy">
+                                Need help with a recent order, return request, or account question? Our care team responds Monday through Friday, 9am – 6pm.
+                            </p>
+                            <div className="profile-support-actions">
+                                <button type="button" className="btn btn-secondary" onClick={handleCopySupportEmail}>
+                                    <Copy size={15} aria-hidden="true" />
+                                    <span>Copy support@loyalkart.com</span>
+                                </button>
+                                <a href="mailto:support@loyalkart.com" className="btn btn-primary">
+                                    <Mail size={15} aria-hidden="true" />
+                                    <span>Email Support</span>
+                                </a>
+                            </div>
+                        </section>
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

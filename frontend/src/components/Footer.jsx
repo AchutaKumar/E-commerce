@@ -1,38 +1,56 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import * as Icon from './Icons.jsx';
+import { MapPin, Phone, Mail, Clock, CheckCircle2 } from 'lucide-react';
+import { useToast } from '../context/ToastContext.jsx';
+import '../static/Footer.css';
 
 export default function Footer() {
+  const { showToast } = useToast();
+  const [subscribedEmail, setSubscribedEmail] = useState('');
+
   const handleSubscribe = (e) => {
     e.preventDefault();
-    const email = e.target.email.value;
-    if (email) {
-      alert(`Thanks for subscribing with: ${email}`);
-      e.target.reset();
-    }
+    const email = e.target.email.value.trim();
+    if (!email) return;
+    setSubscribedEmail(email);
+    showToast(`Subscribed ${email} to the LoyalKart edit.`, 'success');
+    e.target.reset();
   };
 
   return (
     <footer className="footer">
       <div className="footer-top">
         <div className="footer-brand">
-          <h2>LoyalKart</h2>
+          <Link to="/" className="footer-logo">
+            <span className="footer-logo-mark" aria-hidden="true">LK</span>
+            <span>LoyalKart</span>
+          </Link>
           <p>
-            Your trusted online store for quality products, rewards, and a seamless shopping experience.
+            A considered marketplace for everyday essentials, wardrobe staples, and objects built to last.
           </p>
         </div>
 
         <div className="footer-newsletter">
-          <h3>Join our loyalty club</h3>
-          <p>Get exclusive deals, early access, and reward points.</p>
+          <h3>Join the LoyalKart Edit</h3>
+          <p>Receive early access to new arrivals, seasonal edits, and member offers.</p>
           <form onSubmit={handleSubscribe} className="newsletter-form">
+            <label htmlFor="footer-newsletter-email" className="sr-only">Email address</label>
             <input
+              id="footer-newsletter-email"
               type="email"
               name="email"
               required
-              placeholder="Enter your email"
+              placeholder="you@example.com"
+              className="field-input"
             />
-            <button type="submit">Subscribe</button>
+            <button type="submit" className="btn btn-primary">Subscribe</button>
           </form>
+          {subscribedEmail && (
+            <p className="newsletter-confirmed">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>Thanks! Updates will be sent to {subscribedEmail}.</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -42,58 +60,53 @@ export default function Footer() {
         <div className="footer-column">
           <h4>Shop</h4>
           <ul>
-            <li><Link to="/">New Arrivals</Link></li>
-            <li><Link to="/">Best Sellers</Link></li>
-            <li><Link to="/">Electronics</Link></li>
-            <li><Link to="/">Fashion</Link></li>
+            <li><Link to="/">All Products</Link></li>
+            <li><Link to="/saved-items">Saved Items</Link></li>
+            <li><Link to="/cart">Shopping Bag</Link></li>
+            <li><Link to="/checkout">Checkout</Link></li>
           </ul>
         </div>
 
         <div className="footer-column">
           <h4>Customer Care</h4>
           <ul>
-            <li><Link to="/">Track Order</Link></li>
-            <li><Link to="/">Returns</Link></li>
-            <li><Link to="/shipping-info">Shipping Info</Link></li>
-            <li><Link to="/">FAQs</Link></li>
-          </ul>
-        </div>
-
-        <div className="footer-column">
-          <h4>Company</h4>
-          <ul>
-            <li><Link to="/about">About LoyalKart</Link></li>
-            <li><Link to="/">Privacy Policy</Link></li>
-            <li><Link to="/">Terms of Service</Link></li>
+            <li><Link to="/shipping-info">Shipping &amp; Delivery</Link></li>
+            <li><Link to="/profile">My Account</Link></li>
+            <li><Link to="/about">Our Story &amp; Quality</Link></li>
+            <li><Link to="/admin/login">Store Portal</Link></li>
           </ul>
         </div>
 
         <div className="footer-column contact-column">
-          <h4>Contact Info</h4>
-          <ul style={{ color: '#8e8e93', fontSize: '14px', lineHeight: '1.8' }}>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Icon.MapPinIcon /> 123 Commerce St, Tech City</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Icon.PhoneIcon /> +1 (800) 123-4567</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Icon.MailIcon /> support@loyalkart.com</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Icon.ClockIcon /> Mon - Fri, 9am - 6pm</li>
+          <h4>Contact &amp; Hours</h4>
+          <ul className="footer-contact-list">
+            <li>
+              <MapPin size={15} aria-hidden="true" />
+              <span>123 Commerce St, Tech City</span>
+            </li>
+            <li>
+              <Phone size={15} aria-hidden="true" />
+              <span>+1 (800) 123-4567</span>
+            </li>
+            <li>
+              <Mail size={15} aria-hidden="true" />
+              <a href="mailto:support@loyalkart.com">support@loyalkart.com</a>
+            </li>
+            <li>
+              <Clock size={15} aria-hidden="true" />
+              <span>Mon – Fri, 9am – 6pm</span>
+            </li>
           </ul>
         </div>
       </div>
 
       <div className="footer-bottom">
         <div className="footer-bottom-inner">
-          <p>© {new Date().getFullYear()} LoyalKart. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} LoyalKart. All rights reserved.</p>
 
-          <div className="footer-socials">
-            {['Facebook', 'Twitter', 'Instagram'].map((social) => (
-              <a key={social} href="#" aria-label={social}>
-                {social[0]}
-              </a>
-            ))}
-          </div>
-
-          <div className="payment-methods">
-            <span>We accept:</span>
-            {['VISA', 'MC', 'PayPal'].map((method) => (
+          <div className="payment-methods" aria-label="Accepted payment methods">
+            <span>Accepted payments:</span>
+            {['VISA', 'Mastercard', 'PayPal', 'COD'].map((method) => (
               <span key={method} className="payment-badge">
                 {method}
               </span>

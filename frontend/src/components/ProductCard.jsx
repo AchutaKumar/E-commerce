@@ -1,60 +1,114 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useCart } from '../context/CardContext.jsx';
-import { isAuthenticated } from '../utils/auth.js';
-import { apiUrl } from '../utils/api.js';
-import '../static/ProductCard.css';
+import { Heart, ShoppingBag, Check } from "lucide-react";
+import { useCart } from "../context/CardContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+import { isAuthenticated } from "../utils/auth.js";
+import { isInWatchlist, toggleWatchlistItem, WATCHLIST_EVENT } from "../utils/watchlist.js";
+import ProductImage from "./ProductImage.jsx";
+import "../static/ProductCard.css";
 
 function ProductCard({ product }) {
-    const { addToCart } = useCart();
+    const { cartItems, addToCart } = useCart();
+    const { showToast } = useToast();
     const navigate = useNavigate();
 
-    const imageUrl = product.image
-        ? apiUrl(product.image)
-        : 'https://via.placeholder.com/400x400?text=No+Image';
+    const [saved, setSaved] = useState(() => isInWatchlist(product.id));
+    const [justAdded, setJustAdded] = useState(false);
 
-    const handleAddToCart = (e) => {
+    useEffect(() => {
+        const sync = () => setSaved(isInWatchlist(product.id));
+        window.addEventListener(WATCHLIST_EVENT, sync);
+        return () => window.removeEventListener(WATCHLIST_EVENT, sync);
+    }, [product.id]);
+
+    const inBag = cartItems.some((item) => String(item.product) === String(product.id));
+
+    const handleAddToCart = async (e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (!isAuthenticated()) {
-            alert("Please log in to add items to your cart.");
-            navigate('/login');
+            showToast("Please sign in to add items to your bag.", "info");
+            navigate("/login");
             return;
         }
-        addToCart(product);
+        const ok = await addToCart(product);
+        if (ok) {
+            setJustAdded(true);
+            setTimeout(() => setJustAdded(false), 1600);
+        }
+    };
+
+    const handleToggleSave = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isAuthenticated()) {
+            showToast("Please sign in to save items to your watchlist.", "info");
+            navigate("/login");
+            return;
+        }
+        const nowSaved = toggleWatchlistItem(product.id);
+        setSaved(nowSaved);
+        showToast(
+            nowSaved ? `Saved ${product.name} to your watchlist.` : `Removed ${product.name} from saved items.`,
+            nowSaved ? "success" : "info"
+        );
     };
 
     return (
-        <Link to={`/products/${product.id}`} className="pc">
-            <div className="pc-img-wrap">
-                <img
-                    src={imageUrl}
-                    alt={product.name}
-                    className="pc-img"
-                    onError={(e) => {
-                        e.target.src = 'https://via.placeholder.com/400x400?text=No+Image';
-                    }}
-                />
-            </div>
-            <div className="pc-body">
-                {product.badge && (
-                    <span className="pc-badge">{product.badge}</span>
-                )}
-                <h2 className="pc-name">{product.name}</h2>
-                <div className="pc-bottom">
-                    <p className="pc-price">${parseFloat(product.price).toFixed(2)}</p>
+        <article className="pc-card">
+            <Link to={`/products/${product.id}`} className="pc">
+                <div className="pc-img-wrap">
+                    <ProductImage
+                        src={product.image}
+                        alt={product.name}
+                        className="pc-img"
+                    />
+                    {product.badge && (
+                        <span className="pc-badge">{product.badge}</span>
+                    )}
                     <button
-                        className="pc-cart-btn"
-                        onClick={handleAddToCart}
-                        aria-label={`Add ${product.name} to cart`}
+                        type="button"
+                        className={`pc-save-btn ${saved ? "is-saved" : ""}`}
+                        onClick={handleToggleSave}
+                        aria-label={saved ? `Remove ${product.name} from saved items` : `Save ${product.name}`}
+                        aria-pressed={saved}
+                        title={saved ? "Saved" : "Save item"}
                     >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="15" height="15" aria-hidden="true">
-                            <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>
-                            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
-                            <line x1="12" y1="10" x2="12" y2="16"/><line x1="9" y1="13" x2="15" y2="13"/>
-                        </svg>
+                        <Heart size={15} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
                     </button>
                 </div>
-            </div>
-        </Link>
+
+                <div className="pc-body">
+                    {product.category?.name && (
+                        <span className="pc-category">{product.category.name}</span>
+                    )}
+                    <h2 className="pc-name">{product.name}</h2>
+                    <div className="pc-bottom">
+                        <p className="pc-price">${parseFloat(product.price).toFixed(2)}</p>
+                        <button
+                            type="button"
+                            className={`pc-cart-btn ${inBag || justAdded ? "is-added" : ""}`}
+                            onClick={handleAddToCart}
+                            aria-label={inBag ? `${product.name} is in your bag` : `Add ${product.name} to bag`}
+                            title={inBag ? "In your bag" : "Add to bag"}
+                        >
+                            {inBag || justAdded ? (
+                                <>
+                                    <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                                    <span className="pc-cart-label">In Bag</span>
+                                </>
+                            ) : (
+                                <>
+                                    <ShoppingBag size={14} strokeWidth={2} aria-hidden="true" />
+                                    <span className="pc-cart-label">Add</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            </Link>
+        </article>
     );
 }
 

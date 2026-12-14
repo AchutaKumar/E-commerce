@@ -1,14 +1,28 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiUrl } from "../utils/api";
+import { useToast } from "../context/ToastContext";
+import { usePageTitle } from "../utils/usePageTitle";
 import "../static/Login.css";
 
 const SignupPage = () => {
-    const [form, setForm] = useState({ username: '', password: '', password2: '', email: '', phone_number: '' });
-    const [msg, setMsg] = useState('');
+    const [form, setForm] = useState({
+        username: "",
+        password: "",
+        password2: "",
+        email: "",
+        phone_number: ""
+    });
+    const [msg, setMsg] = useState("");
+    const [isSuccess, setIsSuccess] = useState(false);
+    const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showPassword2, setShowPassword2] = useState(false);
     const navigate = useNavigate();
+    const { showToast } = useToast();
+
+    usePageTitle("Create Account");
 
     const handleChange = (e) => {
         setForm({ ...form, [e.target.name]: e.target.value });
@@ -16,36 +30,45 @@ const SignupPage = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setMsg('');
-        
+        setMsg("");
+        setIsSuccess(false);
+
         if (form.password.length < 8) {
-            setMsg('Password must be at least 8 characters long');
+            setMsg("Password must be at least 8 characters long.");
             return;
         }
-        
+
         if (form.password !== form.password2) {
-            setMsg('Passwords do not match');
+            setMsg("Passwords do not match.");
             return;
         }
+
+        setLoading(true);
         try {
-            const res = await fetch(apiUrl('/api/register/'), {
-                method: 'POST',
+            const res = await fetch(apiUrl("/api/register/"), {
+                method: "POST",
                 headers: {
-                    'Content-Type': 'application/json'
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify(form)
             });
             const data = await res.json();
             if (res.ok) {
-                setMsg('Registration successful');
+                setIsSuccess(true);
+                setMsg("Account created! Redirecting to sign in…");
+                showToast("Account created! Please sign in.", "success");
                 setTimeout(() => {
-                    navigate('/login');
-                }, 1400);
+                    navigate("/login");
+                }, 1300);
             } else {
-                setMsg(data.username || data.email || data.password || data.password2 || JSON.stringify(data));
+                const errVal = data.username || data.email || data.password || data.password2;
+                const formatted = Array.isArray(errVal) ? errVal.join(" ") : errVal;
+                setMsg(formatted || "Registration failed. Please check your details.");
+                setLoading(false);
             }
-        } catch (error) {
-            setMsg('An error occurred');
+        } catch {
+            setMsg("Unable to reach the server. Please try again.");
+            setLoading(false);
         }
     };
 
@@ -53,8 +76,9 @@ const SignupPage = () => {
         <div className="login-page-wrap">
             <div className="login-image-side">
                 <div className="login-image-content">
+                    <span className="auth-kicker">JOIN LOYALKART</span>
                     <h1>LoyalKart</h1>
-                    <p>Join us to discover premium products, exclusive deals, and a seamless shopping experience.</p>
+                    <p>Create an account for seamless checkout, saved watchlists, and curated edits.</p>
                 </div>
             </div>
 
@@ -62,142 +86,122 @@ const SignupPage = () => {
                 <div className="login-form-container">
                     <div className="login-header">
                         <h2>Create Account</h2>
-                        <p>Please enter your details to sign up.</p>
+                        <p>Fill in your details below to get started.</p>
                     </div>
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="login-form-group">
-                            <label htmlFor="username">Username</label>
+                    <form onSubmit={handleSubmit} className="login-form">
+                        <div className="field-group">
+                            <label htmlFor="username" className="field-label">Username</label>
                             <input
                                 type="text"
                                 id="username"
                                 name="username"
+                                autoComplete="username"
                                 placeholder="Choose a username"
                                 value={form.username}
                                 onChange={handleChange}
                                 required
-                                className="login-input"
+                                className="field-input"
                             />
                         </div>
 
-                        <div className="login-form-group">
-                            <label htmlFor="email">Email</label>
+                        <div className="field-group">
+                            <label htmlFor="email" className="field-label">Email Address</label>
                             <input
                                 type="email"
                                 id="email"
                                 name="email"
-                                placeholder="Enter your email"
+                                autoComplete="email"
+                                placeholder="you@example.com"
                                 value={form.email}
                                 onChange={handleChange}
                                 required
-                                className="login-input"
+                                className="field-input"
                             />
                         </div>
 
-                        <div className="login-form-group">
-                            <label htmlFor="phone_number">Phone Number (Optional)</label>
+                        <div className="field-group">
+                            <label htmlFor="phone_number" className="field-label">Phone Number (Optional)</label>
                             <input
                                 type="tel"
                                 id="phone_number"
                                 name="phone_number"
-                                placeholder="Enter your phone number"
+                                autoComplete="tel"
+                                placeholder="+1 (555) 000-0000"
                                 value={form.phone_number}
                                 onChange={handleChange}
-                                className="login-input"
+                                className="field-input"
                             />
                         </div>
 
-                        <div className="login-form-group">
-                            <label htmlFor="password">Password</label>
-                            <div style={{position: 'relative'}}>
+                        <div className="field-group">
+                            <label htmlFor="password" className="field-label">Password</label>
+                            <div className="password-field-wrap">
                                 <input
                                     type={showPassword ? "text" : "password"}
                                     id="password"
                                     name="password"
-                                    placeholder="Create a password"
+                                    autoComplete="new-password"
+                                    placeholder="At least 8 characters"
                                     value={form.password}
                                     onChange={handleChange}
                                     required
-                                    className="login-input"
-                                    style={{paddingRight: '40px'}}
+                                    className="field-input password-input"
                                 />
-                                <button 
-                                    type="button" 
+                                <button
+                                    type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    title={showPassword ? "Hide password" : "Show password"}
-                                    style={{
-                                        position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', 
-                                        background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
-                                        display: 'flex', alignItems: 'center', color: '#6b7280'
-                                    }}
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                    className="password-toggle-btn"
                                 >
-                                    {showPassword ? (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                                            <line x1="1" y1="1" x2="23" y2="23"></line>
-                                        </svg>
-                                    ) : (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                            <circle cx="12" cy="12" r="3"></circle>
-                                        </svg>
-                                    )}
+                                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
                             </div>
                         </div>
 
-                        <div className="login-form-group">
-                            <label htmlFor="password2">Confirm Password</label>
-                            <div style={{position: 'relative'}}>
+                        <div className="field-group">
+                            <label htmlFor="password2" className="field-label">Confirm Password</label>
+                            <div className="password-field-wrap">
                                 <input
                                     type={showPassword2 ? "text" : "password"}
                                     id="password2"
                                     name="password2"
-                                    placeholder="Confirm your password"
+                                    autoComplete="new-password"
+                                    placeholder="Re-enter your password"
                                     value={form.password2}
                                     onChange={handleChange}
                                     required
-                                    className="login-input"
-                                    style={{paddingRight: '40px'}}
+                                    className="field-input password-input"
                                 />
-                                <button 
-                                    type="button" 
+                                <button
+                                    type="button"
                                     onClick={() => setShowPassword2(!showPassword2)}
-                                    title={showPassword2 ? "Hide password" : "Show password"}
-                                    style={{
-                                        position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', 
-                                        background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
-                                        display: 'flex', alignItems: 'center', color: '#6b7280'
-                                    }}
+                                    aria-label={showPassword2 ? "Hide confirm password" : "Show confirm password"}
+                                    className="password-toggle-btn"
                                 >
-                                    {showPassword2 ? (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                                            <line x1="1" y1="1" x2="23" y2="23"></line>
-                                        </svg>
-                                    ) : (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                            <circle cx="12" cy="12" r="3"></circle>
-                                        </svg>
-                                    )}
+                                    {showPassword2 ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
                             </div>
                         </div>
 
                         {msg && (
-                            <div className={`login-msg ${msg.includes('successful') ? 'success' : 'error'}`}>
-                                {msg}
+                            <div className={`status-banner ${isSuccess ? "success" : "error"}`} role="status">
+                                {isSuccess ? (
+                                    <CheckCircle2 size={16} aria-hidden="true" />
+                                ) : (
+                                    <AlertCircle size={16} aria-hidden="true" />
+                                )}
+                                <span>{msg}</span>
                             </div>
                         )}
 
-                        <button type="submit" className="login-submit-btn">
-                            Register
+                        <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={loading || isSuccess}>
+                            {loading ? "Creating account…" : "Create Account"}
                         </button>
                     </form>
 
                     <div className="login-footer-link">
-                        Already have an account? <Link to="/login">Login here</Link>
+                        Already have an account? <Link to="/login">Sign in</Link>
                     </div>
                 </div>
             </div>

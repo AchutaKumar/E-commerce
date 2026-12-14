@@ -1,54 +1,52 @@
-/* Base shimmer effect */
+/* SkeletonLoader.css */
 @keyframes shimmer {
   0% {
-    background-position: -800px 0;
+    background-position: -600px 0;
   }
+
   100% {
-    background-position: 800px 0;
+    background-position: 600px 0;
   }
 }
 
 .skeleton-box {
-  background: #f6f7f8;
-  background-image: linear-gradient(
-    to right,
-    #f6f7f8 0%,
-    #edeef1 20%,
-    #f6f7f8 40%,
-    #f6f7f8 100%
-  );
+  background-color: var(--color-surface-muted);
+  background-image: linear-gradient(90deg,
+      #eef2f6 0%,
+      #f8fafc 45%,
+      #eef2f6 90%);
   background-repeat: no-repeat;
-  background-size: 800px 100%;
-  animation-duration: 1.5s;
-  animation-fill-mode: forwards;
-  animation-iteration-count: infinite;
-  animation-name: shimmer;
-  animation-timing-function: linear;
-  border-radius: 4px;
+  background-size: 600px 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: var(--radius-sm);
 }
 
 /* Product Card Skeleton */
 .skeleton-card {
   display: flex;
   flex-direction: column;
-  padding: 16px;
-  background: white;
-  border-radius: 16px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  height: 100%;
-  gap: 12px;
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
 }
 
 .skeleton-image {
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 12px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
 }
 
 .skeleton-text {
-  height: 16px;
-  width: 100%;
-  margin-top: 8px;
+  height: 14px;
+  width: 90%;
+}
+
+.skeleton-text.tiny {
+  height: 10px;
+  width: 38%;
+  margin-top: 4px;
 }
 
 .skeleton-text.short {
@@ -56,93 +54,131 @@
 }
 
 .skeleton-text.medium {
-  width: 80%;
+  width: 75%;
 }
 
-.skeleton-button {
-  height: 40px;
-  width: 100%;
-  border-radius: 8px;
-  margin-top: auto;
-}
-
-/* Product Details Skeleton */
-.skeleton-detail-container {
+.skeleton-card-footer {
   display: flex;
-  flex-direction: column;
-  gap: 40px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 40px 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
 }
 
-@media (min-width: 768px) {
-  .skeleton-detail-container {
-    flex-direction: row;
-  }
+.skeleton-price {
+  height: 18px;
+  width: 64px;
+}
+
+.skeleton-btn-sq {
+  width: 66px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+}
+
+/* Product Detail Skeleton */
+.skeleton-detail-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(300px, 0.95fr);
+  gap: clamp(24px, 4.5vw, 52px);
+  align-items: start;
 }
 
 .skeleton-detail-image-wrapper {
-  flex: 1;
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 20px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-lg);
 }
 
 .skeleton-detail-info {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-.skeleton-detail-title {
-  height: 40px;
-  width: 80%;
-  border-radius: 8px;
+  gap: 18px;
+  padding: 24px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
 }
 
 .skeleton-detail-category {
-  height: 20px;
-  width: 40%;
+  height: 18px;
+  width: 110px;
+  border-radius: var(--radius-pill);
+}
+
+.skeleton-detail-title {
+  height: 38px;
+  width: 82%;
 }
 
 .skeleton-detail-price {
-  height: 30px;
-  width: 30%;
+  height: 28px;
+  width: 120px;
 }
 
 .skeleton-detail-desc {
-  height: 100px;
+  height: 88px;
   width: 100%;
-  border-radius: 8px;
 }
 
 .skeleton-detail-specs {
-  height: 120px;
+  height: 72px;
   width: 100%;
-  border-radius: 8px;
 }
 
 .skeleton-detail-actions {
   display: flex;
-  gap: 16px;
-  margin-top: 20px;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.skeleton-detail-qty {
+  height: 46px;
+  width: 116px;
 }
 
 .skeleton-detail-btn {
-  height: 56px;
+  height: 46px;
   flex: 1;
-  border-radius: 12px;
 }
 
-/* Products Grid layout for skeleton cards */
-.skeleton-products-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 24px;
-  width: 100%;
-  padding: 20px 5%;
+/* Profile Skeleton */
+.skeleton-sidebar-block {
+  padding: 36px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 
-/* Profile skeleton classes removed because it now reuses Profile.css classes for perfect responsiveness */
+.profile-sidebar .skeleton-box {
+  background-color: #1e293b;
+  background-image: linear-gradient(90deg, #1e293b 0%, #334155 45%, #1e293b 90%);
+}
+
+.skeleton-avatar-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-pill);
+}
+
+.skeleton-heading {
+  height: 36px;
+  width: 220px;
+}
+
+.skeleton-stat-box {
+  height: 92px;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-panel-box {
+  height: 280px;
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 820px) {
+  .skeleton-detail-container {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}

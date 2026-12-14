@@ -1,69 +1,116 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Package, Truck, Globe, MapPin, Check } from "lucide-react";
+import { usePageTitle } from "../utils/usePageTitle";
 import "../static/ShippingInfo.css";
 
 const ShippingInfo = () => {
     const navigate = useNavigate();
+
+    usePageTitle(
+        "Shipping & Delivery",
+        "View LoyalKart processing times, domestic and international shipping rates, and order tracking details."
+    );
+
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
 
     return (
         <div className="info-page-wrap">
-            <div style={{ maxWidth: '800px', margin: '0 auto', paddingTop: '20px', paddingLeft: '20px' }}>
-                <button 
-                    onClick={() => navigate('/')}
-                    className="back-btn"
-                >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="16" height="16">
-                        <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
-                    </svg>
-                    Back to Shopping
+            <div className="info-top-nav">
+                <button type="button" onClick={() => navigate("/")} className="back-btn">
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    <span>Back to Shopping</span>
                 </button>
             </div>
-            <div className="info-container">
-                <div className="info-header">
-                    <h1>Shipping Information</h1>
-                    <p>Everything you need to know about our delivery process.</p>
-                </div>
 
-                <div className="info-section">
-                    <h2><span className="icon">📦</span> Processing Time</h2>
+            <article className="info-container">
+                <header className="info-header">
+                    <p className="info-eyebrow">DELIVERY GUIDE</p>
+                    <h1>Shipping &amp; Delivery</h1>
+                    <p>Everything you need to know about order processing, delivery speeds, and international coverage.</p>
+                </header>
+
+                <section className="info-section">
+                    <h2>
+                        <span className="info-icon-box" aria-hidden="true">
+                            <Package size={18} />
+                        </span>
+                        Processing Time
+                    </h2>
                     <p>
-                        We strive to get your orders out as quickly as possible. All orders are processed within <strong>1-2 business days</strong> (excluding weekends and holidays) after receiving your order confirmation email. You will receive another notification when your order has shipped.
+                        All orders are processed within <strong>1–2 business days</strong> (excluding weekends and public holidays) after receiving your order confirmation email. You will receive an additional notification once your shipment is dispatched.
                     </p>
-                </div>
+                </section>
 
-                <div className="info-section">
-                    <h2><span className="icon">🚚</span> Shipping Rates & Delivery Estimates</h2>
-                    <p>Shipping charges for your order will be calculated and displayed at checkout. We offer several shipping options:</p>
-                    <ul>
-                        <li><strong>Standard Shipping:</strong> 5-7 business days (Free on orders over $50)</li>
-                        <li><strong>Expedited Shipping:</strong> 2-3 business days ($12.99)</li>
-                        <li><strong>Next Day Delivery:</strong> 1 business day ($24.99)</li>
+                <section className="info-section">
+                    <h2>
+                        <span className="info-icon-box" aria-hidden="true">
+                            <Truck size={18} />
+                        </span>
+                        Shipping Rates &amp; Delivery Estimates
+                    </h2>
+                    <p>Shipping rates are calculated transparently before you confirm your order:</p>
+                    <div className="shipping-tiers-grid">
+                        <div className="shipping-tier-card">
+                            <span className="tier-name">Standard Shipping</span>
+                            <strong className="tier-price">Free over $50</strong>
+                            <span className="tier-eta">5–7 business days</span>
+                        </div>
+                        <div className="shipping-tier-card">
+                            <span className="tier-name">Expedited Shipping</span>
+                            <strong className="tier-price">$12.99</strong>
+                            <span className="tier-eta">2–3 business days</span>
+                        </div>
+                        <div className="shipping-tier-card">
+                            <span className="tier-name">Next Day Delivery</span>
+                            <strong className="tier-price">$24.99</strong>
+                            <span className="tier-eta">1 business day</span>
+                        </div>
+                    </div>
+                    <p className="info-note">
+                        Note: Carrier transit times may occasionally vary due to severe weather or regional customs inspections.
+                    </p>
+                </section>
+
+                <section className="info-section">
+                    <h2>
+                        <span className="info-icon-box" aria-hidden="true">
+                            <Globe size={18} />
+                        </span>
+                        International Shipping
+                    </h2>
+                    <p>
+                        We ship to over 50 countries worldwide. International shipping rates vary by destination and are displayed at checkout. Orders shipped outside your home region may be subject to local import duties and taxes (including VAT) upon arrival.
+                    </p>
+                </section>
+
+                <section className="info-section">
+                    <h2>
+                        <span className="info-icon-box" aria-hidden="true">
+                            <MapPin size={18} />
+                        </span>
+                        Tracking Your Order
+                    </h2>
+                    <ul className="info-checklist">
+                        <li>
+                            <Check size={15} aria-hidden="true" />
+                            <span>Tracking numbers are sent via email as soon as your package leaves our warehouse.</span>
+                        </li>
+                        <li>
+                            <Check size={15} aria-hidden="true" />
+                            <span>Please allow up to 48 hours for carrier tracking scans to update.</span>
+                        </li>
+                        <li>
+                            <Check size={15} aria-hidden="true" />
+                            <span>
+                                Need assistance? Email <a href="mailto:support@loyalkart.com">support@loyalkart.com</a> with your order reference.
+                            </span>
+                        </li>
                     </ul>
-                    <p>
-                        <em>Note: Delivery delays can occasionally occur due to extreme weather or carrier issues.</em>
-                    </p>
-                </div>
-
-                <div className="info-section">
-                    <h2><span className="icon">🌍</span> International Shipping</h2>
-                    <p>
-                        We currently ship to over 50 countries worldwide. International shipping rates vary by destination and will be calculated at checkout. Please note that your order may be subject to import duties and taxes (including VAT), which are incurred once a shipment reaches your destination country. LoyalKart is not responsible for these charges if they are applied and are your responsibility as the customer.
-                    </p>
-                </div>
-
-                <div className="info-section">
-                    <h2><span className="icon">📍</span> How do I check the status of my order?</h2>
-                    <p>
-                        When your order has shipped, you will receive an email notification from us which will include a tracking number you can use to check its status. Please allow 48 hours for the tracking information to become available.
-                    </p>
-                    <p>
-                        If you haven’t received your order within 10 days of receiving your shipping confirmation email, please contact us at support@loyalkart.com with your name and order number, and we will look into it for you.
-                    </p>
-                </div>
-            </div>
+                </section>
+            </article>
         </div>
     );
 };

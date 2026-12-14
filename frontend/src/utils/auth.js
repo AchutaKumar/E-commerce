@@ -33,7 +33,7 @@ export const isTokenExpired = (token) => {
         const exp = decoded.exp;
         const now = Date.now() / 1000;
         return exp < now;
-    } catch (e) {
+    } catch {
         return true;
     }
 };

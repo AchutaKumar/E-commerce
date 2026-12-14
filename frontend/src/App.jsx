@@ -1,4 +1,4 @@
-import {HashRouter as Router, Routes, Route} from "react-router-dom";
+import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import ProductList from "./pages/ProductList";
 import ProductDetail from "./pages/ProductDetails";
 import NavBar from "./components/NavBar";
@@ -12,16 +12,17 @@ import AdminRouter from "./components/AdminRouter";
 import AdminAddProduct from "./pages/AdminAddProduct";
 import AdminLogin from "./pages/AdminLogin";
 import ScrollToTop from "./components/ScrollToTop";
-import './static/App.css'
+import './static/App.css';
 import Profile from "./pages/Profile";
 import About from "./pages/About";
 import ShippingInfo from "./pages/ShippingInfo";
 import SavedItems from "./pages/SavedItems";
 import NotFound from "./pages/NotFound";
 import { CartProvider } from "./context/CardContext.jsx";
+import { ToastProvider } from "./context/ToastContext.jsx";
 import { useEffect } from "react";
 import { getAccessToken, clearToken } from "./utils/auth";
-import { API_BASE_URL, apiUrl } from "./utils/api";
+import { apiUrl } from "./utils/api";
 
 const App = () => {
   useEffect(() => {
@@ -40,47 +41,54 @@ const App = () => {
           });
           if (res.status === 401 || res.status === 403) {
             clearToken();
-            window.location.reload(); // Reload to update NavBar state
+            window.location.reload();
           }
-        } catch (error) {
-           // Network errors or backend unreachable, ignore
+        } catch {
+          // Network errors or backend unreachable, ignore
         }
       }
     };
     verifyToken();
-  }, [API_BASE_URL]);
+  }, []);
 
   return (
-	<Router>
-		<ScrollToTop />
-		<CartProvider>
-			<NavBar />
-			<Routes>
-				<Route path="/" element={<ProductList />} />
-				<Route path="/products/:id" element={<ProductDetail />} />
-				<Route path="/about" element={<About />} />
-				<Route path="/shipping-info" element={<ShippingInfo />} />
-				<Route path="/saved-items" element={<SavedItems />} />
-				<Route path="/login" element={<Login />} />
-				<Route path="/register" element={<SignupPage />} />
-				
-				<Route element={<PrivateRouter />}>
-					<Route path="/cart" element={<CartPage />} />
-					<Route path="/checkout" element={<CheakoutPage />} />
-					<Route path="/profile" element={<Profile />} />
-				</Route>
+    <Router>
+      <ToastProvider>
+        <ScrollToTop />
+        <CartProvider>
+          <div className="app-shell">
+            <a href="#main-content" className="skip-link">Skip to main content</a>
+            <NavBar />
+            <main id="main-content" className="app-main">
+              <Routes>
+                <Route path="/" element={<ProductList />} />
+                <Route path="/products/:id" element={<ProductDetail />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/shipping-info" element={<ShippingInfo />} />
+                <Route path="/saved-items" element={<SavedItems />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<SignupPage />} />
 
-				<Route element={<AdminRouter />}>
-					<Route path="/admin/add-product" element={<AdminAddProduct />} />
-				</Route>
-				<Route path="/admin/login" element={<AdminLogin />} />
+                <Route element={<PrivateRouter />}>
+                  <Route path="/cart" element={<CartPage />} />
+                  <Route path="/checkout" element={<CheakoutPage />} />
+                  <Route path="/profile" element={<Profile />} />
+                </Route>
 
-				<Route path="*" element={<NotFound />} />
-			</Routes>
-      <Footer />
-		</CartProvider>
-	</Router>
-  )
-}
+                <Route element={<AdminRouter />}>
+                  <Route path="/admin/add-product" element={<AdminAddProduct />} />
+                </Route>
+                <Route path="/admin/login" element={<AdminLogin />} />
 
-export default App
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </main>
+            <Footer />
+          </div>
+        </CartProvider>
+      </ToastProvider>
+    </Router>
+  );
+};
+
+export default App;

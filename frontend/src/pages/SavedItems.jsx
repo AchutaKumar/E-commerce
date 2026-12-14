@@ -1,35 +1,46 @@
-import React, { useEffect, useState } from 'react';
-import ProductCard from '../components/ProductCard';
-import { useNavigate } from 'react-router-dom';
-import { API_BASE_URL, apiUrl } from '../utils/api';
-import '../static/SavedItems.css';
-import * as Icon from '../components/Icons.jsx';
-import { ProductListSkeleton } from '../components/SkeletonLoader';
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Heart, Trash2 } from "lucide-react";
+import ProductCard from "../components/ProductCard";
+import { apiUrl } from "../utils/api";
+import { useToast } from "../context/ToastContext";
+import { usePageTitle } from "../utils/usePageTitle";
+import { clearWatchlist, getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist";
+import { ProductListSkeleton } from "../components/SkeletonLoader";
+import "../static/SavedItems.css";
 
 const SavedItems = () => {
     const [savedProducts, setSavedProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
+    const { showToast } = useToast();
+
+    usePageTitle("Saved Items");
 
     useEffect(() => {
         window.scrollTo(0, 0);
         const fetchSavedItems = async () => {
-            const watchlist = JSON.parse(localStorage.getItem('watchlist') || '[]');
+            const watchlist = getWatchlist();
             if (watchlist.length === 0) {
+                setSavedProducts([]);
                 setLoading(false);
                 return;
             }
 
             try {
-                // Fetch each saved product by ID to bypass pagination issues
-                const productPromises = watchlist.map(id => 
-                    fetch(apiUrl(`/api/products/${id}/`)).then(res => {
+                const results = await Promise.allSettled(
+                    watchlist.map(async (id) => {
+                        const res = await fetch(apiUrl(`/api/products/${id}/`));
                         if (!res.ok) throw new Error(`Failed to fetch product ${id}`);
                         return res.json();
                     })
                 );
-                const products = await Promise.all(productPromises);
-                setSavedProducts(products);
+
+                const fulfilled = results
+                    .filter((result) => result.status === "fulfilled")
+                    .map((result) => result.value);
+
+                setSavedProducts(fulfilled);
             } catch (error) {
                 console.error("Failed to fetch saved items:", error);
             } finally {
@@ -38,35 +49,68 @@ const SavedItems = () => {
         };
 
         fetchSavedItems();
+
+        const handleWatchlistChange = () => {
+            const currentIds = getWatchlist();
+            setSavedProducts((prev) => prev.filter((item) => currentIds.includes(Number(item.id))));
+        };
+
+        window.addEventListener(WATCHLIST_EVENT, handleWatchlistChange);
+        return () => window.removeEventListener(WATCHLIST_EVENT, handleWatchlistChange);
     }, []);
+
+    const handleClearAll = () => {
+        clearWatchlist();
+        setSavedProducts([]);
+        showToast("Cleared all saved items.", "info");
+    };
 
     return (
         <div className="saved-items-container">
-            <div className="saved-items-header">
-                <button className="back-btn" onClick={() => navigate('/profile')}>
-                    ← Back to Profile
+            <div className="page-breadcrumb-bar">
+                <button type="button" className="back-btn" onClick={() => navigate("/")}>
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    <span>Back to Shop</span>
                 </button>
-                <h1>My Saved Items</h1>
             </div>
-            
+
+            <div className="saved-items-header">
+                <div>
+                    <p className="saved-items-eyebrow">YOUR WATCHLIST</p>
+                    <h1>Saved Items</h1>
+                </div>
+
+                {!loading && savedProducts.length > 0 && (
+                    <div className="saved-items-actions">
+                        <span className="saved-items-count">
+                            {savedProducts.length} {savedProducts.length === 1 ? "item" : "items"}
+                        </span>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={handleClearAll}>
+                            <Trash2 size={14} aria-hidden="true" />
+                            <span>Clear all</span>
+                        </button>
+                    </div>
+                )}
+            </div>
+
             {loading ? (
                 <div className="saved-items-grid">
                     <ProductListSkeleton count={4} />
                 </div>
             ) : savedProducts.length > 0 ? (
                 <div className="saved-items-grid">
-                    {savedProducts.map(product => (
+                    {savedProducts.map((product) => (
                         <ProductCard key={product.id} product={product} />
                     ))}
                 </div>
             ) : (
-                <div className="saved-items-empty">
-                    <div className="empty-icon" style={{color: '#ef4444', display: 'flex', justifyContent: 'center', marginBottom: '16px'}}>
-                        <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+                <div className="empty-state-panel">
+                    <div className="empty-state-icon">
+                        <Heart size={26} />
                     </div>
                     <h2>No saved items yet</h2>
-                    <p>When you save items you like, they will appear here.</p>
-                    <button className="continue-shopping-btn" onClick={() => navigate('/')}>
+                    <p>Tap the heart icon on any product to save pieces here for later.</p>
+                    <button type="button" className="btn btn-primary" onClick={() => navigate("/")}>
                         Browse Products
                     </button>
                 </div>

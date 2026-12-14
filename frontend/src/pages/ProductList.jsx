@@ -1,11 +1,13 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowDownRight } from 'lucide-react';
-import useSWR from 'swr';
-import useSWRInfinite from 'swr/infinite';
-import ProductCard from '../components/ProductCard';
-import { apiUrl } from '../utils/api';
-import '../static/ProductList.css';
-import { ProductListSkeleton } from '../components/SkeletonLoader';
+import { ArrowRight, AlertCircle, PackageSearch, Truck, RotateCcw, ShieldCheck, Sparkles, X } from "lucide-react";
+import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
+import ProductCard from "../components/ProductCard";
+import ProductImage from "../components/ProductImage";
+import { apiUrl } from "../utils/api";
+import { usePageTitle } from "../utils/usePageTitle";
+import { ProductListSkeleton } from "../components/SkeletonLoader";
+import "../static/ProductList.css";
 
 const fetcher = async (url) => {
     const res = await fetch(url);
@@ -15,78 +17,86 @@ const fetcher = async (url) => {
 
 function ProductList() {
     const [searchParams, setSearchParams] = useSearchParams();
-    const query = searchParams.get('q') || '';
-    const selectedCategory = searchParams.get('category') || 'All';
+    const query = searchParams.get("q") || "";
+    const selectedCategory = searchParams.get("category") || "All";
 
-    // Fetch categories with SWR
-    const { data: categories = [], error: categoriesError } = useSWR(
-        apiUrl('/api/category/'),
+    usePageTitle(
+        query ? `Search: ${query}` : "Shop Collection",
+        "Explore curated everyday essentials, apparel, electronics, and accessories at LoyalKart."
+    );
+
+    const { data: categories = [] } = useSWR(
+        apiUrl("/api/category/"),
         fetcher,
         {
             fallbackData: (() => {
                 try {
-                    const cached = sessionStorage.getItem('cachedCategories');
+                    const cached = sessionStorage.getItem("cachedCategories");
                     return cached ? JSON.parse(cached) : [];
-                } catch (e) {
+                } catch {
                     return [];
                 }
             })(),
-            onSuccess: (data) => sessionStorage.setItem('cachedCategories', JSON.stringify(data)),
+            onSuccess: (data) => sessionStorage.setItem("cachedCategories", JSON.stringify(data)),
         }
     );
 
-    // Fetch products with SWR Infinite
     const getKey = (pageIndex, previousPageData) => {
-        // Reached the end
         if (previousPageData && !previousPageData.next) return null;
-        
+
         const params = new URLSearchParams({
             page: pageIndex + 1,
             ...(query && { q: query }),
-            ...(selectedCategory !== 'All' && { category: selectedCategory })
+            ...(selectedCategory !== "All" && { category: selectedCategory })
         });
-        
-        return `${apiUrl('/api/products/')}?${params.toString()}`;
+
+        return `${apiUrl("/api/products/")}?${params.toString()}`;
     };
 
-    const { data, error, size, setSize, isValidating } = useSWRInfinite(getKey, fetcher, {
+    const { data, error, size, setSize, isValidating, mutate } = useSWRInfinite(getKey, fetcher, {
         revalidateFirstPage: false,
     });
 
-    const products = data ? data.flatMap(page => page?.results || []) : [];
+    const products = data ? data.flatMap((page) => page?.results || []) : [];
+    const totalCount = data?.[0]?.count ?? products.length;
     const featuredProduct = products[0];
-    const isLandingView = !query && selectedCategory === 'All';
+    const isLandingView = !query && selectedCategory === "All";
     const selectedCategoryName = categories.find(
         (category) => category.id.toString() === selectedCategory || category.name === selectedCategory
     )?.name;
+
     const isLoadingInitialData = !data && !error;
     const isLoadingMore = isLoadingInitialData || (size > 0 && data && typeof data[size - 1] === "undefined");
-    const hasMore = data && data[data.length - 1]?.next != null;
+    const hasMore = Boolean(data && data[data.length - 1]?.next);
 
     const handleCategorySelect = (catId) => {
         const params = {};
-        if (catId !== 'All') params.category = catId;
-        if (query) params.q = query; // preserve search query
+        if (catId !== "All") params.category = catId;
+        if (query) params.q = query;
         setSearchParams(params);
     };
 
+    const handleResetFilters = () => {
+        setSearchParams({});
+    };
+
     const scrollToCollection = () => {
-        document.getElementById('collection')?.scrollIntoView({ behavior: 'smooth' });
+        document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
     };
 
     if (error) {
         return (
             <div className="products-container">
                 <div className="products-catalog-header">
-                    <div className="error-state">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="48" height="48">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" y1="8" x2="12" y2="12" />
-                            <line x1="12" y1="16" x2="12.01" y2="16" />
-                        </svg>
-                        <h3>Oops! Something went wrong</h3>
-                        <p>We couldn't load the products at this time. Please check your connection or try again later.</p>
-                        <button className="retry-btn" onClick={() => window.location.reload()}>Try Again</button>
+                    <div className="empty-state-panel is-error">
+                        <div className="empty-state-icon">
+                            <AlertCircle size={26} />
+                        </div>
+                        <h3>Unable to load the catalog</h3>
+                        <p>We couldn't connect to the store right now. Please check your connection and try again.</p>
+                        <button type="button" className="btn btn-primary" onClick={() => mutate()}>
+                            Try Again
+                        </button>
                     </div>
                 </div>
             </div>
@@ -96,75 +106,144 @@ function ProductList() {
     return (
         <div className="products-container">
             {isLandingView && (
-                <section className="landing-hero" aria-labelledby="landing-title">
-                    <div className="landing-copy">
-                        <p className="landing-kicker">THE LOYALKART EDIT</p>
-                        <h1 id="landing-title">A considered mix<br />for everyday life.</h1>
-                        <p className="landing-description">
-                            {categories.length > 0
-                                ? `Explore the collection across ${categories.map((category) => category.name.toLowerCase()).join(', ')}.`
-                                : 'Explore the latest products in the LoyalKart collection.'}
-                        </p>
-                        <button type="button" className="landing-cta" onClick={scrollToCollection}>
-                            <span>Explore the collection</span>
-                            <ArrowDownRight size={18} aria-hidden="true" />
-                        </button>
-                        <div className="landing-footnote">
-                            <span>THE LATEST ADDITIONS</span>
-                            {data?.[0]?.count != null && <span>{data[0].count} products in the shop</span>}
+                <div className="landing-shell">
+                    <section className="landing-hero" aria-labelledby="landing-title">
+                        <div className="landing-copy">
+                            <span className="landing-kicker">NEW SEASON &middot; LOYALKART</span>
+                            <h1 id="landing-title">
+                                Modern essentials built for everyday pace.
+                            </h1>
+                            <p className="landing-description">
+                                {categories.length > 0
+                                    ? `Discover thoughtfully designed pieces across ${categories.map((category) => category.name.toLowerCase()).join(", ")}.`
+                                    : "Discover the latest curated arrivals in the LoyalKart collection."}
+                            </p>
+                            <div className="landing-cta-group">
+                                <button type="button" className="landing-cta" onClick={scrollToCollection}>
+                                    <span>Shop Collection</span>
+                                    <ArrowRight size={17} aria-hidden="true" />
+                                </button>
+                                <Link to="/about" className="landing-secondary-link">
+                                    About LoyalKart
+                                </Link>
+                            </div>
+                            <div className="landing-footnote">
+                                <span>CURATED CATALOG</span>
+                                {data?.[0]?.count != null && <span>{data[0].count} products available</span>}
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="landing-visual">
-                        {featuredProduct?.image ? (
-                            <img
-                                className="landing-image"
-                                src={apiUrl(featuredProduct.image)}
-                                alt={featuredProduct.name}
-                            />
-                        ) : (
-                            <div className="landing-image-placeholder" aria-hidden="true">LK</div>
-                        )}
-                        <span className="landing-image-index" aria-hidden="true">LOYALKART / 01</span>
-                        {featuredProduct && (
-                            <Link to={`/products/${featuredProduct.id}`} className="landing-product-caption">
-                                <span>JUST ADDED</span>
-                                <strong>{featuredProduct.name}</strong>
-                                <span>${parseFloat(featuredProduct.price).toFixed(2)} <span aria-hidden="true">↗</span></span>
-                            </Link>
-                        )}
-                    </div>
-                </section>
+                        <div className="landing-visual">
+                            <div className="landing-visual-media">
+                                {featuredProduct ? (
+                                    <ProductImage
+                                        src={featuredProduct.image}
+                                        alt={featuredProduct.name}
+                                        className="landing-image"
+                                        eager
+                                    />
+                                ) : (
+                                    <div className="landing-image-placeholder" aria-hidden="true">
+                                        <span>LK</span>
+                                    </div>
+                                )}
+                                <span className="landing-image-index">SPOTLIGHT</span>
+                            </div>
+                            {featuredProduct && (
+                                <Link to={`/products/${featuredProduct.id}`} className="landing-product-caption">
+                                    <div>
+                                        <span>FEATURED PICK</span>
+                                        <strong>{featuredProduct.name}</strong>
+                                    </div>
+                                    <span className="landing-caption-price">
+                                        ${parseFloat(featuredProduct.price).toFixed(2)} &rarr;
+                                    </span>
+                                </Link>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="store-assurances" aria-label="Store guarantees">
+                        <div className="assurance-item">
+                            <Truck size={16} aria-hidden="true" />
+                            <span>Free shipping over $50</span>
+                        </div>
+                        <div className="assurance-item">
+                            <RotateCcw size={16} aria-hidden="true" />
+                            <span>30-day easy returns</span>
+                        </div>
+                        <div className="assurance-item">
+                            <Sparkles size={16} aria-hidden="true" />
+                            <span>Quality-checked stock</span>
+                        </div>
+                        <div className="assurance-item">
+                            <ShieldCheck size={16} aria-hidden="true" />
+                            <span>Encrypted checkout</span>
+                        </div>
+                    </section>
+                </div>
             )}
 
             <div className="products-catalog-header" id="collection">
-                {query ? (
-                    <h1 className="products-title">Search results for &quot;{query}&quot;</h1>
-                ) : (
+                <div className="catalog-heading-row">
                     <div className="catalog-heading">
-                        <p className="catalog-eyebrow">BROWSE LOYALKART</p>
+                        <p className="catalog-eyebrow">
+                            {query ? "SEARCH RESULTS" : "THE CATALOG"}
+                        </p>
                         <h1 className="products-title">
-                            {isLandingView ? 'The collection' : selectedCategoryName || 'The collection'}
+                            {query
+                                ? `Results for "${query}"`
+                                : isLandingView
+                                    ? "Explore All Products"
+                                    : selectedCategoryName || "Explore Products"}
                         </h1>
                     </div>
-                )}
 
-                <div className="category-filter-bar">
+                    {!isLoadingInitialData && (
+                        <div className="catalog-meta">
+                            <span className="catalog-count">
+                                Showing {products.length} of {totalCount} {totalCount === 1 ? "item" : "items"}
+                            </span>
+                            {(query || selectedCategory !== "All") && (
+                                <button
+                                    type="button"
+                                    className="clear-filters-chip"
+                                    onClick={handleResetFilters}
+                                >
+                                    <X size={13} aria-hidden="true" />
+                                    <span>Clear filters</span>
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <div className="category-filter-bar" role="tablist" aria-label="Filter by category">
                     <button
-                        className={`category-pill ${selectedCategory === 'All' ? 'active' : ''}`}
-                        onClick={() => handleCategorySelect('All')}
+                        type="button"
+                        role="tab"
+                        aria-selected={selectedCategory === "All"}
+                        className={`category-pill ${selectedCategory === "All" ? "active" : ""}`}
+                        onClick={() => handleCategorySelect("All")}
                     >
                         All Items
                     </button>
-                    {categories.map((cat) => (
-                        <button
-                            key={cat.id}
-                            className={`category-pill ${selectedCategory === cat.id.toString() || selectedCategory === cat.name ? 'active' : ''}`}
-                            onClick={() => handleCategorySelect(cat.id.toString())}
-                        >
-                            {cat.name}
-                        </button>
-                    ))}
+                    {categories.map((cat) => {
+                        const isActive =
+                            selectedCategory === cat.id.toString() || selectedCategory === cat.name;
+                        return (
+                            <button
+                                key={cat.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                className={`category-pill ${isActive ? "active" : ""}`}
+                                onClick={() => handleCategorySelect(cat.id.toString())}
+                            >
+                                {cat.name}
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
@@ -176,22 +255,36 @@ function ProductList() {
                         <ProductCard key={product.id} product={product} />
                     ))
                 ) : (
-                    <div className="no-products">
-                        <h3>No products found</h3>
-                        <p>We couldn't find matches. Try adjusting your query or category filter.</p>
+                    <div className="no-products empty-state-panel">
+                        <div className="empty-state-icon">
+                            <PackageSearch size={26} />
+                        </div>
+                        <h3>No matching products</h3>
+                        <p>
+                            We couldn't find any items matching your current filter or search term.
+                        </p>
+                        {(query || selectedCategory !== "All") && (
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={handleResetFilters}
+                            >
+                                Reset filters
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
-            
+
             {hasMore && products.length > 0 && !isLoadingInitialData && (
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '30px', paddingBottom: '30px' }}>
-                    <button 
-                        onClick={() => setSize(size + 1)} 
+                <div className="load-more-wrap">
+                    <button
+                        type="button"
+                        onClick={() => setSize(size + 1)}
                         disabled={isLoadingMore || isValidating}
-                        className="category-pill active"
-                        style={{ padding: '12px 30px', fontSize: '16px' }}
+                        className="btn btn-secondary btn-lg"
                     >
-                        {isLoadingMore || isValidating ? 'Loading...' : 'Load More Products'}
+                        {isLoadingMore || isValidating ? "Loading more…" : "Load more products"}
                     </button>
                 </div>
             )}

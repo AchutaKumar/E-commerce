@@ -1,104 +1,134 @@
 import { useCart } from "../context/CardContext.jsx";
 import { Link, useNavigate } from "react-router-dom";
-import { apiUrl } from "../utils/api";
-import '../static/CartPage.css';
+import { ArrowLeft, Lock, ShoppingBag, Trash2, Truck } from "lucide-react";
+import ProductImage from "../components/ProductImage.jsx";
+import { usePageTitle } from "../utils/usePageTitle.js";
+import "../static/CartPage.css";
+
+const FREE_SHIPPING_THRESHOLD = 50;
 
 function CartPage() {
     const { cartItems, total, removeFromCart, updateQuantity } = useCart();
     const navigate = useNavigate();
 
+    usePageTitle("Shopping Bag");
+
     const totalQuantity = cartItems.reduce((acc, item) => acc + item.quantity, 0);
+    const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - total);
+    const shippingProgress = Math.min(100, (total / FREE_SHIPPING_THRESHOLD) * 100);
 
     return (
         <div className="cart-page-wrapper">
-            <div className="cart-top-bar">
-                <button onClick={() => navigate('/')} className="cart-page-back" title="Go back">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="14" height="14">
-                        <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
-                    </svg>
+            <div className="page-breadcrumb-bar">
+                <button type="button" onClick={() => navigate("/")} className="back-btn">
+                    <ArrowLeft size={16} aria-hidden="true" />
                     <span>Continue Shopping</span>
                 </button>
             </div>
 
             <div className="cart-header-title">
                 <h1>Shopping Bag</h1>
-                <span className="cart-header-count">({totalQuantity} {totalQuantity === 1 ? 'item' : 'items'})</span>
+                <span className="cart-header-count">
+                    ({totalQuantity} {totalQuantity === 1 ? "item" : "items"})
+                </span>
             </div>
 
             {cartItems.length === 0 ? (
-                <div className="cart-empty-panel">
-                    <div className="cart-empty-icon">🛒</div>
-                    <h2>Your Bag is Empty</h2>
-                    <p>It looks like you haven't added any items to your bag yet.</p>
-                    <Link to="/" className="cart-empty-cta">Browse Products</Link>
+                <div className="empty-state-panel">
+                    <div className="empty-state-icon">
+                        <ShoppingBag size={26} />
+                    </div>
+                    <h2>Your bag is empty</h2>
+                    <p>Explore the LoyalKart collection and add pieces you love to your bag.</p>
+                    <Link to="/" className="btn btn-primary">
+                        Browse Products
+                    </Link>
                 </div>
             ) : (
                 <div className="cart-grid">
-                    {/* Left Column: Cart Items List */}
                     <div className="cart-items-section">
+                        <div className="shipping-progress-banner">
+                            <div className="shipping-progress-text">
+                                <Truck size={16} aria-hidden="true" />
+                                {remainingForFreeShipping === 0 ? (
+                                    <span>Complimentary standard shipping &amp; 30-day returns included.</span>
+                                ) : (
+                                    <span>
+                                        Complimentary standard shipping applies on this order (${remainingForFreeShipping.toFixed(2)} toward the $50+ gift tier).
+                                    </span>
+                                )}
+                            </div>
+                            <div className="shipping-progress-track" aria-hidden="true">
+                                <div
+                                    className="shipping-progress-fill"
+                                    style={{ width: `${shippingProgress}%` }}
+                                />
+                            </div>
+                        </div>
+
                         {cartItems.map((item) => (
                             <div key={item.id} className="cart-item-row">
-                                <div className="cart-item-thumb">
-                                    {item.product_image ? (
-                                        <img
-                                            src={apiUrl(item.product_image)}
-                                            alt={item.product_name}
-                                            onError={(e) => { e.target.src = 'https://via.placeholder.com/100x100?text=No+Image' }}
-                                        />
-                                    ) : (
-                                        <div className="cart-item-no-thumb">No Image</div>
-                                    )}
-                                </div>
+                                <Link to={`/products/${item.product}`} className="cart-item-thumb">
+                                    <ProductImage
+                                        src={item.product_image}
+                                        alt={item.product_name}
+                                    />
+                                </Link>
 
                                 <div className="cart-item-info-col">
                                     <Link to={`/products/${item.product}`} className="cart-item-name-link">
                                         {item.product_name}
                                     </Link>
-                                    <span className="cart-item-unit-price">${parseFloat(item.product_price).toFixed(2)} each</span>
+                                    <span className="cart-item-unit-price">
+                                        ${parseFloat(item.product_price).toFixed(2)} each
+                                    </span>
                                 </div>
 
                                 <div className="cart-item-controls-col">
                                     <div className="cart-item-quantity-box">
                                         <button
+                                            type="button"
                                             className="qty-change-btn"
                                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                                            aria-label="Decrease quantity"
-                                        >−</button>
+                                            aria-label={`Decrease quantity of ${item.product_name}`}
+                                        >
+                                            −
+                                        </button>
                                         <span className="qty-count-val">{item.quantity}</span>
                                         <button
+                                            type="button"
                                             className="qty-change-btn"
                                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                            aria-label="Increase quantity"
-                                        >+</button>
+                                            aria-label={`Increase quantity of ${item.product_name}`}
+                                        >
+                                            +
+                                        </button>
                                     </div>
                                 </div>
 
                                 <div className="cart-item-subtotal-col">
                                     <span className="cart-item-price-label">Subtotal</span>
-                                    <span className="cart-item-price-value">${(item.product_price * item.quantity).toFixed(2)}</span>
+                                    <span className="cart-item-price-value">
+                                        ${(parseFloat(item.product_price) * item.quantity).toFixed(2)}
+                                    </span>
                                 </div>
 
                                 <div className="cart-item-remove-col">
                                     <button
+                                        type="button"
                                         className="cart-row-remove-btn"
                                         onClick={() => removeFromCart(item.id)}
-                                        aria-label="Remove item"
+                                        aria-label={`Remove ${item.product_name} from bag`}
                                         title="Remove from bag"
                                     >
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                                            <polyline points="3 6 5 6 21 6" />
-                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                            <line x1="10" y1="11" x2="10" y2="17" />
-                                            <line x1="14" y1="11" x2="14" y2="17" />
-                                        </svg>
+                                        <Trash2 size={16} aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
                         ))}
                     </div>
 
-                    {/* Right Column: Order Summary Card */}
-                    <div className="cart-summary-section">
+                    <aside className="cart-summary-section" aria-label="Order summary">
                         <div className="cart-summary-sticky-card">
                             <h2>Order Summary</h2>
 
@@ -108,7 +138,7 @@ function CartPage() {
                                     <span>${total.toFixed(2)}</span>
                                 </div>
                                 <div className="summary-row">
-                                    <span>Shipping</span>
+                                    <span>Standard Shipping</span>
                                     <span className="free-shipping-tag">FREE</span>
                                 </div>
                                 <div className="summary-row">
@@ -124,19 +154,16 @@ function CartPage() {
                                 <span>${total.toFixed(2)}</span>
                             </div>
 
-                            <Link to="/checkout" className="cart-checkout-cta-btn">
+                            <Link to="/checkout" className="btn btn-primary btn-lg btn-full cart-checkout-cta-btn">
                                 Proceed to Checkout
                             </Link>
 
                             <div className="cart-trust-badge">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
-                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                                </svg>
-                                <span>Secure Transactions & Easy Returns</span>
+                                <Lock size={13} aria-hidden="true" />
+                                <span>Encrypted checkout &amp; 30-day returns</span>
                             </div>
                         </div>
-                    </div>
+                    </aside>
                 </div>
             )}
         </div>

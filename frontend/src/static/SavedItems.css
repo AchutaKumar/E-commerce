@@ -1,73 +1,68 @@
+/* SavedItems.css */
 .saved-items-container {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 40px 20px;
-    min-height: 70vh;
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 28px clamp(16px, 4vw, 32px) 72px;
 }
 
 .saved-items-header {
-    margin-bottom: 30px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.saved-items-eyebrow {
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  margin-bottom: 4px;
 }
 
 .saved-items-header h1 {
-    font-size: 28px;
-    color: #111827;
-    margin-top: 16px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3vw, 34px);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.saved-items-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.saved-items-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-soft);
 }
 
 .saved-items-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 18px;
 }
 
-.saved-items-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 60px 20px;
-    text-align: center;
-    background: #f9fafb;
-    border-radius: 16px;
-    border: 1px dashed #d1d5db;
+@media (max-width: 1050px) {
+  .saved-items-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
-.empty-icon {
-    font-size: 48px;
-    margin-bottom: 16px;
-    opacity: 0.5;
-}
+@media (max-width: 680px) {
+  .saved-items-container {
+    padding: 20px 16px 48px;
+  }
 
-.saved-items-empty h2 {
-    font-size: 20px;
-    color: #374151;
-    margin-bottom: 8px;
-}
-
-.saved-items-empty p {
-    color: #6b7280;
-    margin-bottom: 24px;
-}
-
-.continue-shopping-btn {
-    background: #534AB7;
-    color: white;
-    padding: 12px 24px;
-    border: none;
-    border-radius: 8px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.continue-shopping-btn:hover {
-    background: #3c3489;
-}
-
-.saved-items-message {
-    text-align: center;
-    padding: 40px;
-    color: #6b7280;
-    font-size: 16px;
+  .saved-items-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 12px;
+  }
 }
