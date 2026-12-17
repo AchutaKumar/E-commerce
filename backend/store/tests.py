@@ -786,13 +786,30 @@ class StoreAPITests(TestCase):
 		)
 		mail.outbox.clear()
 
-		# Unknown email still returns 200 cleanly without sending email
+		# Unknown email shows clear "No active account" 404 without sending email
 		unknown = APIClient().post(
 			'/api/password-reset/',
 			{'email': 'nobody@example.com'},
 			format='json',
 		)
-		self.assertEqual(unknown.status_code, 200)
+		self.assertEqual(unknown.status_code, 404)
+		self.assertIn('No active account', unknown.data['error'])
+		self.assertEqual(len(mail.outbox), 0)
+
+		# Inactive account also returns 404 "No active account"
+		User.objects.create_user(
+			username='inactive-shopper',
+			email='inactive@example.com',
+			password='Old-Password-7711!',
+			is_active=False,
+		)
+		inactive_res = APIClient().post(
+			'/api/password-reset/',
+			{'email': 'inactive@example.com'},
+			format='json',
+		)
+		self.assertEqual(inactive_res.status_code, 404)
+		self.assertIn('No active account', inactive_res.data['error'])
 		self.assertEqual(len(mail.outbox), 0)
 
 		# Untrusted Origin header cannot poison password reset URL

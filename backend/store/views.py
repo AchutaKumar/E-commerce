@@ -594,6 +594,15 @@ def password_reset_request(req):
         first_err = next(iter(serializer.errors.values()))[0]
         return Response({'error': str(first_err), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
 
+    email = serializer.validated_data['email']
+    user = User.objects.select_related('userprofile').filter(email__iexact=email).first()
+    profile = getattr(user, 'userprofile', None) if user is not None else None
+    if user is None or not user.is_active or (profile and profile.is_blocked):
+        return Response(
+            {'error': 'No active account found with that email address.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
     if not can_send_email():
         return Response(
             {
@@ -605,18 +614,15 @@ def password_reset_request(req):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    email = serializer.validated_data['email']
-    user = User.objects.filter(email__iexact=email, is_active=True).first()
-    if user is not None:
-        sent = send_password_reset_email(user, req)
-        if not sent:
-            return Response(
-                {'error': 'Unable to send password reset email right now. Please try again.'},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+    sent = send_password_reset_email(user, req)
+    if not sent:
+        return Response(
+            {'error': 'Unable to send password reset email right now. Please try again.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
     return Response({
-        'message': 'If an account exists with that email address, a password reset link has been sent.',
+        'message': f'A password reset link has been sent to {user.email}.',
     })
 
 

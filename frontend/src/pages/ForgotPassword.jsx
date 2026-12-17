@@ -29,11 +29,11 @@ const ForgotPassword = () => {
             const data = await res.json();
             if (res.ok) {
                 setSentMessage(
-                    data.message ||
-                        "If an account exists with that email address, a password reset link has been sent."
+                    data.message || "A password reset link has been sent to your email address."
                 );
-                showToast("Password reset link requested. Check your email.", "success");
+                showToast("Password reset link sent! Check your email.", "success");
             } else {
+                setSentMessage("");
                 setError(data.error || data.email?.[0] || "Unable to process password reset request.");
             }
         } catch {
