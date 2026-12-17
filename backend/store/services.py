@@ -1,4 +1,8 @@
+import json
 import logging
+from email.utils import parseaddr
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -129,7 +133,97 @@ email_verification_token = EmailVerificationTokenGenerator()
 
 
 def can_send_email():
-    return bool(getattr(settings, 'EMAIL_HOST', '') or getattr(settings, 'DEBUG', False))
+    return bool(
+        getattr(settings, 'EMAIL_HOST', '')
+        or getattr(settings, 'BREVO_API_KEY', '')
+        or getattr(settings, 'RESEND_API_KEY', '')
+        or getattr(settings, 'DEBUG', False)
+    )
+
+
+def _send_via_brevo(api_key, from_email, recipient_list, subject, plain_body, html_body=''):
+    sender_name, sender_addr = parseaddr(from_email)
+    payload = {
+        'sender': {
+            'email': sender_addr or from_email,
+            **({'name': sender_name} if sender_name else {}),
+        },
+        'to': [{'email': addr} for addr in recipient_list],
+        'subject': subject,
+        'textContent': plain_body,
+        **({'htmlContent': html_body} if html_body else {}),
+    }
+    req = Request(
+        'https://api.brevo.com/v3/smtp/email',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            'accept': 'application/json',
+            'api-key': api_key,
+            'content-type': 'application/json',
+        },
+        method='POST',
+    )
+    timeout = int(getattr(settings, 'EMAIL_TIMEOUT', 10))
+    with urlopen(req, timeout=timeout) as resp:
+        return 200 <= resp.status < 300
+
+
+def _send_via_resend(api_key, from_email, recipient_list, subject, plain_body, html_body=''):
+    payload = {
+        'from': from_email,
+        'to': list(recipient_list),
+        'subject': subject,
+        'text': plain_body,
+        **({'html': html_body} if html_body else {}),
+    }
+    req = Request(
+        'https://api.resend.com/emails',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            'Authorization': f'Bearer {api_key}',
+            'Content-Type': 'application/json',
+        },
+        method='POST',
+    )
+    timeout = int(getattr(settings, 'EMAIL_TIMEOUT', 10))
+    with urlopen(req, timeout=timeout) as resp:
+        return 200 <= resp.status < 300
+
+
+def dispatch_email(subject, plain_body, recipient_list, html_body=''):
+    """Send transactional email via SMTP (or Brevo/Resend HTTPS API when configured)."""
+    if not recipient_list or not can_send_email():
+        return False
+
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'LoyalKart <noreply@loyalkart.com>')
+    email_host = getattr(settings, 'EMAIL_HOST', '')
+    brevo_key = getattr(settings, 'BREVO_API_KEY', '')
+    resend_key = getattr(settings, 'RESEND_API_KEY', '')
+
+    if email_host or getattr(settings, 'DEBUG', False):
+        try:
+            send_mail(
+                subject=subject,
+                message=plain_body,
+                from_email=from_email,
+                recipient_list=recipient_list,
+                html_message=html_body or None,
+                fail_silently=False,
+            )
+            return True
+        except Exception:
+            logger.exception('SMTP dispatch failed for %s', recipient_list)
+            if not brevo_key and not resend_key:
+                return False
+
+    try:
+        if brevo_key:
+            return _send_via_brevo(brevo_key, from_email, recipient_list, subject, plain_body, html_body)
+        if resend_key:
+            return _send_via_resend(resend_key, from_email, recipient_list, subject, plain_body, html_body)
+    except (URLError, OSError, ValueError):
+        logger.exception('HTTP email API dispatch failed for %s', recipient_list)
+    return False
 
 
 def resolve_frontend_origin(request):
@@ -183,19 +277,7 @@ def send_verification_email(user, request=None):
         f'</div>'
     )
 
-    try:
-        send_mail(
-            subject=subject,
-            message=plain_body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@loyalkart.com'),
-            recipient_list=[user.email],
-            html_message=html_body,
-            fail_silently=False,
-        )
-        return True
-    except Exception:
-        logger.exception('Failed to send verification email to user_id=%s', user.pk)
-        return False
+    return dispatch_email(subject, plain_body, [user.email], html_body=html_body)
 
 
 def send_password_reset_email(user, request=None):
@@ -225,16 +307,4 @@ def send_password_reset_email(user, request=None):
         f'</div>'
     )
 
-    try:
-        send_mail(
-            subject=subject,
-            message=plain_body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@loyalkart.com'),
-            recipient_list=[user.email],
-            html_message=html_body,
-            fail_silently=False,
-        )
-        return True
-    except Exception:
-        logger.exception('Failed to send password reset email to user_id=%s', user.pk)
-        return False
+    return dispatch_email(subject, plain_body, [user.email], html_body=html_body)

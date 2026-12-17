@@ -7,7 +7,6 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F, ProtectedError, Q, Sum
 from django.http import HttpResponse
@@ -50,7 +49,12 @@ from .serializers import (
     SupportInquirySerializer,
     get_staff_permissions_dict,
 )
-from .services import can_send_email, create_status_event_and_notify, send_password_reset_email
+from .services import (
+    can_send_email,
+    create_status_event_and_notify,
+    dispatch_email,
+    send_password_reset_email,
+)
 
 
 def require_admin_perm(req, perm_field):
@@ -699,17 +703,20 @@ def admin_abandoned_cart_remind(req, cart_id):
         return Response({'error': 'Email delivery is not configured.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
     items_list = ', '.join(f'{i.quantity}x {i.product.name}' for i in cart.item.all())
-    send_mail(
+    sent = dispatch_email(
         subject='You left items in your LoyalKart bag',
-        message=(
+        plain_body=(
             f'Hi {cart.user.username},\n\n'
             f'Your items ({items_list}) are still waiting in your bag! '
             f'Complete checkout anytime at {settings.FRONTEND_URL}/#/cart.\n'
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[cart.user.email],
-        fail_silently=True,
     )
+    if not sent:
+        return Response(
+            {'error': 'Failed to dispatch abandoned cart reminder.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     return Response({'message': f'Reminder sent to {cart.user.email}.'})
 
 
