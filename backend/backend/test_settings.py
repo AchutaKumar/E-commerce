@@ -15,4 +15,6 @@ MIDDLEWARE = [
 ]
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 EMAIL_HOST = 'smtp.test.local'
+BREVO_API_KEY = ''
+RESEND_API_KEY = ''
 FRONTEND_URL = 'https://loyalkart.vercel.app'
