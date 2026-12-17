@@ -142,10 +142,12 @@ def can_send_email():
 
 
 def _send_via_brevo(api_key, from_email, recipient_list, subject, plain_body, html_body=''):
-    sender_name, sender_addr = parseaddr(from_email)
+    clean_key = (api_key or '').strip().strip('"').strip("'")
+    clean_from = (from_email or '').strip().strip('"').strip("'")
+    sender_name, sender_addr = parseaddr(clean_from)
     payload = {
         'sender': {
-            'email': sender_addr or from_email,
+            'email': sender_addr or clean_from,
             **({'name': sender_name} if sender_name else {}),
         },
         'to': [{'email': addr} for addr in recipient_list],
@@ -158,7 +160,7 @@ def _send_via_brevo(api_key, from_email, recipient_list, subject, plain_body, ht
         data=json.dumps(payload).encode('utf-8'),
         headers={
             'accept': 'application/json',
-            'api-key': api_key,
+            'api-key': clean_key,
             'content-type': 'application/json',
         },
         method='POST',
