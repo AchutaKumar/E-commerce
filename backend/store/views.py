@@ -26,6 +26,7 @@ from .models import (
     OrderItem,
     OrderNotification,
     Product,
+    SellerNotification,
     StoreSettings,
     UserProfile,
 )
@@ -46,6 +47,7 @@ from .serializers import (
     ProductCreateSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
+    SellerNotificationSerializer,
     SellerOrderSerializer,
     SellerOrderStatusUpdateSerializer,
     UserProfileSerializer,
@@ -321,6 +323,7 @@ def create_order(req):
                 OrderItem(
                     order=order,
                     product=locked_products[item.product_id],
+                    product_name=locked_products[item.product_id].name,
                     quantity=item.quantity,
                     price=locked_products[item.product_id].price,
                 )
@@ -766,8 +769,10 @@ def seller_products(req):
             pending_orders += 1
         if order.status != Order.STATUS_CANCELLED:
             for item in order.item.all():
-                if item.product.seller_id == req.user.pk:
+                if item.product_id and item.product.seller_id == req.user.pk:
                     total_revenue += item.price * item.quantity
+
+    admin_notices = SellerNotification.objects.filter(seller=req.user, is_read=False)
 
     return Response({
         'store_name': profile.store_name or req.user.username,
@@ -779,7 +784,19 @@ def seller_products(req):
             'total_revenue': f'{total_revenue:.2f}',
         },
         'products': ProductSerializer(products, many=True, context={'request': req}).data,
+        'admin_notices': SellerNotificationSerializer(admin_notices, many=True).data,
     })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def seller_mark_notifications_read(req):
+    notice_id = req.data.get('notice_id')
+    qs = SellerNotification.objects.filter(seller=req.user, is_read=False)
+    if notice_id:
+        qs = qs.filter(pk=notice_id)
+    updated = qs.update(is_read=True)
+    return Response({'marked_read': updated})
 
 
 @api_view(['GET', 'PATCH', 'PUT', 'DELETE'])

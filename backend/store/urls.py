@@ -33,6 +33,7 @@ urlpatterns = [
     path('notifications/read/', views.mark_notifications_read),
     path('seller/products/', views.seller_products),
     path('seller/products/<int:pk>/', views.seller_product_detail),
+    path('seller/notifications/read/', views.seller_mark_notifications_read),
     path('seller/orders/', views.seller_orders),
     path('seller/orders/<int:pk>/status/', views.seller_update_order_status),
     path('profile/', views.get_profile),

@@ -69,6 +69,10 @@ const AdminSection1Products = () => {
     const [categoryForm, setCategoryForm] = useState(EMPTY_CATEGORY_FORM);
     const [savingCategory, setSavingCategory] = useState(false);
 
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleteReason, setDeleteReason] = useState("");
+    const [deletingProduct, setDeletingProduct] = useState(false);
+
     const loadCatalog = useCallback(async () => {
         setLoading(true);
         try {
@@ -183,22 +187,46 @@ const AdminSection1Products = () => {
         }
     };
 
-    const handleDeleteProduct = async (product) => {
-        if (!window.confirm(`Delete "${product.name}"? Products referenced in existing orders cannot be removed.`)) {
+    const handleDeleteProduct = (product) => {
+        setDeleteTarget(product);
+        setDeleteReason("");
+    };
+
+    const confirmDeleteProduct = async (e) => {
+        e.preventDefault();
+        if (!deleteTarget) return;
+        const trimmedReason = deleteReason.trim();
+        if (deleteTarget.seller && !trimmedReason) {
+            showToast("Please enter a reason to send to the seller.", "error");
             return;
         }
+        setDeletingProduct(true);
         try {
-            const res = await authFetch(apiUrl(`/api/admin/catalog/products/${product.id}/`), {
+            const res = await authFetch(apiUrl(`/api/admin/catalog/products/${deleteTarget.id}/`), {
                 method: "DELETE",
+                body: JSON.stringify({ reason: trimmedReason }),
             });
+            const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.error || "Unable to delete product.");
+                throw new Error(data.error || "Unable to delete product.");
             }
-            showToast("Product removed.", "success");
+            if (data.seller_notified) {
+                showToast(
+                    data.email_sent
+                        ? `Deleted "${deleteTarget.name}" & sent reason to seller via Seller Hub & email.`
+                        : `Deleted "${deleteTarget.name}" & sent reason to seller in Seller Hub.`,
+                    "success"
+                );
+            } else {
+                showToast(`Product "${deleteTarget.name}" removed.`, "success");
+            }
+            setDeleteTarget(null);
+            setDeleteReason("");
             await loadCatalog();
         } catch (err) {
             showToast(err.message || "Delete failed.", "error");
+        } finally {
+            setDeletingProduct(false);
         }
     };
 
@@ -593,6 +621,11 @@ const AdminSection1Products = () => {
                                                 <td>
                                                     <div className="admin-product-cell">
                                                         <strong>{p.name}</strong>
+                                                        {p.seller && (
+                                                            <div className="admin-muted-text">
+                                                                Seller: {p.seller_store_name || p.seller_username}
+                                                            </div>
+                                                        )}
                                                         {p.video_url && (
                                                             <span className="admin-pill is-info">Has Video</span>
                                                         )}
@@ -943,6 +976,65 @@ const AdminSection1Products = () => {
                         </div>
                     </div>
                 </>
+            )}
+
+            {deleteTarget && (
+                <div className="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-product-title">
+                    <form className="admin-modal-sheet admin-form-panel" onSubmit={confirmDeleteProduct}>
+                        <div className="admin-card-head">
+                            <h3 id="delete-product-title">Delete Product — {deleteTarget.name}</h3>
+                            <button
+                                type="button"
+                                className="admin-icon-close"
+                                onClick={() => setDeleteTarget(null)}
+                                aria-label="Cancel delete"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <p className="admin-muted-text">
+                            {deleteTarget.seller
+                                ? `This listing belongs to seller "${deleteTarget.seller_store_name || deleteTarget.seller_username}". Admin deletion removes it immediately (even with existing orders) and sends your reason directly to the seller.`
+                                : "Are you sure you want to delete this product listing immediately? Historical order records will remain intact."}
+                        </p>
+                        <div className="field-group">
+                            <label htmlFor="admin-delete-reason" className="field-label">
+                                {deleteTarget.seller
+                                    ? "Reason for Seller (Required — sent via Seller Hub & Email) *"
+                                    : "Removal Note (Optional)"}
+                            </label>
+                            <textarea
+                                id="admin-delete-reason"
+                                rows={3}
+                                className="field-input"
+                                placeholder="e.g. Policy violation, inaccurate specifications, or discontinued supplier listing..."
+                                value={deleteReason}
+                                onChange={(e) => setDeleteReason(e.target.value)}
+                                required={Boolean(deleteTarget.seller)}
+                            />
+                        </div>
+                        <div className="admin-form-footer">
+                            <button
+                                type="button"
+                                className="btn-admin-ghost"
+                                onClick={() => setDeleteTarget(null)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn-admin-danger"
+                                disabled={deletingProduct}
+                            >
+                                {deletingProduct
+                                    ? "Deleting..."
+                                    : deleteTarget.seller
+                                    ? "Delete & Send Reason to Seller"
+                                    : "Confirm Delete"}
+                            </button>
+                        </div>
+                    </form>
+                </div>
             )}
         </div>
     );

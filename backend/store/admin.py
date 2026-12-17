@@ -11,6 +11,7 @@ from .models import (
     ProductReview,
     ProductVariation,
     ReturnRequest,
+    SellerNotification,
     StaffPermission,
     StoreSettings,
     SupportInquiry,
@@ -59,3 +60,4 @@ admin.site.register(StaffPermission)
 admin.site.register(UserProfile)
 admin.site.register(OrderItem)
 admin.site.register(OrderStatusHistory)
+admin.site.register(SellerNotification)

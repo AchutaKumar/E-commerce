@@ -1026,3 +1026,78 @@ class StoreAPITests(TestCase):
 
 		self.assertEqual(res.status_code, 200)
 		self.assertTrue(mock_open.called)
+
+	def test_admin_can_delete_seller_product_unrestricted_with_reason(self):
+		seller = User.objects.create_user(
+			username='seller-mod',
+			email='seller-mod@example.com',
+			password='Seller-Mod-Password-99!',
+		)
+		UserProfile.objects.create(user=seller, is_seller=True, store_name='Craft Works')
+		seller_prod = Product.objects.create(
+			category=self.category,
+			seller=seller,
+			name='Craft Leather Bag',
+			description='Handmade bag',
+			price=Decimal('89.00'),
+			stock=5,
+		)
+		order = Order.objects.create(user=self.user, total_amount=Decimal('89.00'))
+		OrderItem.objects.create(
+			order=order,
+			product=seller_prod,
+			product_name=seller_prod.name,
+			quantity=1,
+			price=seller_prod.price,
+		)
+
+		admin = User.objects.create_superuser(
+			username='super-mod',
+			email='supermod@example.com',
+			password='Admin-Mod-Password-99!',
+		)
+		self.client.force_authenticate(user=admin)
+
+		# Deleting a seller product without a reason is rejected
+		no_reason = self.client.delete(
+			f'/api/admin/catalog/products/{seller_prod.pk}/',
+			data={},
+			format='json',
+		)
+		self.assertEqual(no_reason.status_code, 400)
+		self.assertTrue(Product.objects.filter(pk=seller_prod.pk).exists())
+
+		# Deleting with a reason succeeds even though an order references it
+		mail.outbox.clear()
+		with_reason = self.client.delete(
+			f'/api/admin/catalog/products/{seller_prod.pk}/',
+			data={'reason': 'Misleading material specifications in listing.'},
+			format='json',
+		)
+		self.assertEqual(with_reason.status_code, 200)
+		self.assertFalse(Product.objects.filter(pk=seller_prod.pk).exists())
+		self.assertTrue(with_reason.data['seller_notified'])
+		self.assertEqual(len(mail.outbox), 1)
+		self.assertIn('Misleading material specifications', mail.outbox[0].body)
+
+		# Customer order history keeps the product name snapshot intact
+		self.client.force_authenticate(user=self.user)
+		order_res = self.client.get(f'/api/orders/{order.pk}/')
+		self.assertEqual(order_res.status_code, 200)
+		self.assertEqual(order_res.data['items'][0]['product_name'], 'Craft Leather Bag')
+
+		# Seller sees the deletion notice in Seller Hub and can dismiss it
+		self.client.force_authenticate(user=seller)
+		hub_res = self.client.get('/api/seller/products/')
+		self.assertEqual(hub_res.status_code, 200)
+		notices = hub_res.data['admin_notices']
+		self.assertEqual(len(notices), 1)
+		self.assertEqual(notices[0]['reason'], 'Misleading material specifications in listing.')
+
+		dismiss_res = self.client.post(
+			'/api/seller/notifications/read/',
+			{'notice_id': notices[0]['id']},
+			format='json',
+		)
+		self.assertEqual(dismiss_res.status_code, 200)
+		self.assertEqual(len(self.client.get('/api/seller/products/').data['admin_notices']), 0)

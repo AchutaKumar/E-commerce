@@ -13,7 +13,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.html import escape
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .models import Order, OrderNotification, OrderStatusHistory, Product
+from .models import Order, OrderNotification, OrderStatusHistory, Product, SellerNotification
 
 logger = logging.getLogger(__name__)
 
@@ -327,3 +327,42 @@ def send_password_reset_email(user, request=None):
     )
 
     return dispatch_email(subject, plain_body, [user.email], html_body=html_body)
+
+
+def notify_seller_product_deleted(seller, product_name, reason, admin_user=None):
+    """Record an in-app SellerNotification and email the seller when an admin deletes their product."""
+    clean_reason = (reason or '').strip() or 'Removed by store administrator.'
+    deleted_by = admin_user.username if admin_user is not None else 'Store Admin'
+
+    notice = SellerNotification.objects.create(
+        seller=seller,
+        product_name=product_name,
+        reason=clean_reason,
+        deleted_by=deleted_by,
+    )
+
+    email_sent = False
+    if seller.email and can_send_email():
+        safe_seller = escape(seller.username)
+        safe_product = escape(product_name)
+        safe_reason = escape(clean_reason)
+        subject = f'Product Removed: {product_name}'
+        plain_body = (
+            f'Hi {seller.username},\n\n'
+            f'Your product "{product_name}" has been removed from LoyalKart by {deleted_by}.\n\n'
+            f'Reason: {clean_reason}\n\n'
+            f'If you have questions, please contact LoyalKart store support.\n'
+        )
+        html_body = (
+            f'<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#191b1a;">'
+            f'<h2 style="margin:0 0 12px;color:#191b1a;">Product Listing Removed</h2>'
+            f'<p style="margin:0 0 12px;color:#555954;line-height:1.5;">Hi {safe_seller}, your listing <strong>{safe_product}</strong> was removed by {escape(deleted_by)}.</p>'
+            f'<div style="padding:14px;background:#fef3f2;border:1px solid #fecdca;border-radius:8px;color:#b42318;margin:16px 0;">'
+            f'<strong>Reason:</strong> {safe_reason}'
+            f'</div>'
+            f'<p style="margin:0;font-size:13px;color:#767972;">You can also review this notice inside your Seller Hub.</p>'
+            f'</div>'
+        )
+        email_sent = dispatch_email(subject, plain_body, [seller.email], html_body=html_body)
+
+    return notice, email_sent

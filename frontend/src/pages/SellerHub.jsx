@@ -78,6 +78,7 @@ function SellerHub() {
     });
 
     const [products, setProducts] = useState([]);
+    const [adminNotices, setAdminNotices] = useState([]);
     const [productSearch, setProductSearch] = useState("");
 
     const [orders, setOrders] = useState([]);
@@ -130,6 +131,7 @@ function SellerHub() {
                     }
                 );
                 setProducts(Array.isArray(data.products) ? data.products : []);
+                setAdminNotices(Array.isArray(data.admin_notices) ? data.admin_notices : []);
             }
         } catch (err) {
             console.error("Failed to load seller products:", err);
@@ -356,6 +358,20 @@ function SellerHub() {
         }
     };
 
+    const dismissAdminNotice = async (noticeId) => {
+        try {
+            const res = await authFetch(apiUrl("/api/seller/notifications/read/"), {
+                method: "POST",
+                body: JSON.stringify({ notice_id: noticeId }),
+            });
+            if (res.ok) {
+                setAdminNotices((prev) => prev.filter((n) => n.id !== noticeId));
+            }
+        } catch {
+            showToast("Could not dismiss notice.", "error");
+        }
+    };
+
     const handleDeleteProduct = async (product) => {
         try {
             const res = await authFetch(apiUrl(`/api/seller/products/${product.id}/`), {
@@ -548,6 +564,51 @@ function SellerHub() {
                         </div>
                     </div>
                 </section>
+
+                {adminNotices.length > 0 && (
+                    <div
+                        role="status"
+                        style={{
+                            marginBottom: 20,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 10,
+                        }}
+                    >
+                        {adminNotices.map((notice) => (
+                            <div
+                                key={notice.id}
+                                className="status-banner error"
+                                style={{
+                                    justifyContent: "space-between",
+                                    alignItems: "flex-start",
+                                    flexWrap: "wrap",
+                                    gap: 12,
+                                }}
+                            >
+                                <div style={{ display: "flex", alignItems: "flex-start", gap: 10, flex: 1 }}>
+                                    <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                                    <div>
+                                        <strong>Product Removed by Store Admin: {notice.product_name}</strong>
+                                        <div style={{ marginTop: 3 }}>
+                                            Reason: {notice.reason}
+                                        </div>
+                                        <small style={{ opacity: 0.85 }}>
+                                            Removed by {notice.deleted_by || "Store Admin"} · {new Date(notice.created_at).toLocaleString()}
+                                        </small>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => dismissAdminNotice(notice.id)}
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 <div className="seller-tabs" role="tablist" aria-label="Seller sections">
                     <button

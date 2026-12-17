@@ -26,6 +26,7 @@ from .models import (
     ProductReview,
     ProductVariation,
     ReturnRequest,
+    SellerNotification,
     StaffPermission,
     StoreSettings,
     SupportInquiry,
@@ -370,13 +371,18 @@ class CheckoutSerializer(serializers.Serializer):
 
 
 class OrderItemDetailSerializer(serializers.ModelSerializer):
-    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_name = serializers.SerializerMethodField()
     product_image = serializers.SerializerMethodField()
     subtotal = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderItem
         fields = ['id', 'product', 'product_name', 'product_image', 'quantity', 'price', 'subtotal']
+
+    def get_product_name(self, obj):
+        if obj.product_id:
+            return obj.product.name
+        return obj.product_name or 'Deleted Product'
 
     def get_product_image(self, obj):
         if obj.product and obj.product.image:
@@ -478,7 +484,7 @@ class SellerOrderSerializer(OrderSerializer):
         seller = self.context.get('seller')
         if seller is None:
             return list(obj.item.all())
-        return [item for item in obj.item.all() if item.product.seller_id == seller.id]
+        return [item for item in obj.item.all() if item.product_id and item.product.seller_id == seller.id]
 
     def get_seller_items(self, obj):
         return OrderItemDetailSerializer(self._filtered_items(obj), many=True).data
@@ -489,6 +495,12 @@ class SellerOrderSerializer(OrderSerializer):
             Decimal('0.00'),
         )
         return f'{total:.2f}'
+
+
+class SellerNotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SellerNotification
+        fields = ['id', 'product_name', 'reason', 'deleted_by', 'is_read', 'created_at']
 
 
 class ProductCreateSerializer(serializers.ModelSerializer):

@@ -53,6 +53,7 @@ from .services import (
     can_send_email,
     create_status_event_and_notify,
     dispatch_email,
+    notify_seller_product_deleted,
     send_password_reset_email,
 )
 
@@ -143,19 +144,51 @@ def admin_product_detail(req, pk):
     if denied:
         return denied
 
-    product = Product.objects.select_related('category').prefetch_related('variations').filter(pk=pk).first()
+    product = (
+        Product.objects.select_related('category', 'seller')
+        .prefetch_related('variations')
+        .filter(pk=pk)
+        .first()
+    )
     if product is None:
         return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
 
     if req.method == 'DELETE':
-        try:
-            product.delete()
-        except ProtectedError:
+        reason = (req.data.get('reason') or req.GET.get('reason') or '').strip()
+        if product.seller_id and not reason:
             return Response(
-                {'error': 'Cannot delete product with existing orders. Hide or set stock to 0 instead.'},
+                {'error': 'Please provide a reason before deleting a seller product.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+
+        seller = product.seller
+        product_name = product.name
+        with transaction.atomic():
+            # Preserve customer order history snapshots while letting admin delete any product without restriction
+            OrderItem.objects.filter(product=product).update(
+                product=None,
+                product_name=product_name,
+            )
+            product.delete()
+
+        email_sent = False
+        if seller is not None:
+            _, email_sent = notify_seller_product_deleted(
+                seller,
+                product_name,
+                reason,
+                admin_user=req.user,
+            )
+
+        return Response(
+            {
+                'message': f'Product "{product_name}" deleted.',
+                'seller_notified': seller is not None,
+                'email_sent': email_sent,
+                'reason': reason,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     serializer = ProductUpdateSerializer(product, data=req.data, partial=(req.method == 'PATCH'))
     if not serializer.is_valid():
@@ -371,7 +404,8 @@ def admin_return_detail(req, pk):
         restock = bool(req.data.get('restock', False))
         if restock and not ret.restocked:
             for item in ret.order.item.all():
-                Product.objects.filter(pk=item.product_id).update(stock=F('stock') + item.quantity)
+                if item.product_id:
+                    Product.objects.filter(pk=item.product_id).update(stock=F('stock') + item.quantity)
             ret.restocked = True
 
         ret.save()
@@ -778,9 +812,11 @@ def admin_analytics_dashboard(req):
         entry['revenue'] += o.total_amount
         entry['orders'] += 1
         for item in o.item.all():
+            item_key = item.product_id if item.product_id else f'deleted:{item.product_name}'
+            item_label = item.product.name if item.product_id else (item.product_name or 'Deleted Product')
             ps = product_sales.setdefault(
-                item.product_id,
-                {'id': item.product_id, 'name': item.product.name, 'units': 0, 'revenue': Decimal('0.00')},
+                item_key,
+                {'id': item.product_id, 'name': item_label, 'units': 0, 'revenue': Decimal('0.00')},
             )
             ps['units'] += item.quantity
             ps['revenue'] += item.price * item.quantity

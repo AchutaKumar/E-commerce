@@ -174,12 +174,29 @@ class OrderNotification(models.Model):
 
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, related_name='item', on_delete=models.CASCADE)
-    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)
+    product_name = models.CharField(max_length=200, blank=True, default='', db_default='')
     quantity = models.PositiveIntegerField(default=1)
     price = models.DecimalField(max_digits=10, decimal_places=2)
 
     def __str__(self):
-        return f'{self.quantity} x {self.product.name}'
+        label = self.product.name if self.product_id else (self.product_name or 'Deleted Product')
+        return f'{self.quantity} x {label}'
+
+
+class SellerNotification(models.Model):
+    seller = models.ForeignKey(User, related_name='seller_notifications', on_delete=models.CASCADE)
+    product_name = models.CharField(max_length=200)
+    reason = models.TextField()
+    deleted_by = models.CharField(max_length=150, blank=True, default='')
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'Seller notice for {self.seller.username}: {self.product_name}'
 
 
 class Cart(models.Model):
