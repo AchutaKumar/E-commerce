@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import admin_views, views
 from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
@@ -15,7 +15,11 @@ urlpatterns = [
     path('products/', views.get_products),
     path('products/create/', views.create_product),
     path('products/<int:pk>/', views.get_product),
+    path('products/<int:product_pk>/reviews/', admin_views.product_reviews_endpoint),
     path('category/', views.get_category),
+    path('store-config/', admin_views.public_store_config),
+    path('coupons/validate/', admin_views.validate_coupon_code),
+    path('support-inquiries/', admin_views.submit_support_inquiry),
     path('cart/', views.get_cart),
     path('cart/add/', views.add_to_cart),
     path('cart/remove/', views.remove_from_cart),
@@ -32,4 +36,36 @@ urlpatterns = [
     path('seller/orders/', views.seller_orders),
     path('seller/orders/<int:pk>/status/', views.seller_update_order_status),
     path('profile/', views.get_profile),
+    # Admin Panel Section 1: Product & Inventory
+    path('admin/catalog/', admin_views.admin_catalog_overview),
+    path('admin/catalog/products/', admin_views.admin_product_create),
+    path('admin/catalog/products/<int:pk>/', admin_views.admin_product_detail),
+    path('admin/catalog/products/<int:product_pk>/variations/', admin_views.admin_product_variation_create),
+    path('admin/catalog/variations/<int:pk>/', admin_views.admin_variation_detail),
+    path('admin/catalog/categories/', admin_views.admin_categories),
+    path('admin/catalog/categories/<int:pk>/', admin_views.admin_category_detail),
+    # Admin Panel Section 2: Order & Fulfillment
+    path('admin/orders/<int:pk>/document/', admin_views.admin_order_document),
+    path('admin/returns/', admin_views.admin_returns_list),
+    path('admin/returns/<int:pk>/', admin_views.admin_return_detail),
+    # Admin Panel Section 3: Customer Management (CRM)
+    path('admin/customers/', admin_views.admin_customers_list),
+    path('admin/customers/<int:pk>/', admin_views.admin_customer_moderate),
+    path('admin/crm/feedback/', admin_views.admin_crm_feedback),
+    path('admin/crm/reviews/<int:pk>/', admin_views.admin_review_detail),
+    path('admin/crm/inquiries/<int:pk>/', admin_views.admin_inquiry_detail),
+    # Admin Panel Section 4: Sales, Marketing & Promotions
+    path('admin/marketing/coupons/', admin_views.admin_coupons),
+    path('admin/marketing/coupons/<int:pk>/', admin_views.admin_coupon_detail),
+    path('admin/marketing/flash-sales/', admin_views.admin_flash_sales),
+    path('admin/marketing/flash-sales/<int:pk>/', admin_views.admin_flash_sale_detail),
+    path('admin/marketing/abandoned-carts/', admin_views.admin_abandoned_carts),
+    path('admin/marketing/abandoned-carts/<int:cart_id>/remind/', admin_views.admin_abandoned_cart_remind),
+    # Admin Panel Section 5: Analytics & Reporting
+    path('admin/analytics/', admin_views.admin_analytics_dashboard),
+    path('admin/analytics/export/', admin_views.admin_analytics_export_csv),
+    # Admin Panel Section 6: Store Content, Settings & Staff Permissions
+    path('admin/settings/', admin_views.admin_store_settings),
+    path('admin/staff/', admin_views.admin_staff_list),
+    path('admin/staff/<int:pk>/', admin_views.admin_staff_detail),
 ]

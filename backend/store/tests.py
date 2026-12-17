@@ -840,3 +840,115 @@ class StoreAPITests(TestCase):
 			format='json',
 		)
 		self.assertEqual(reuse.status_code, 400)
+
+	def test_admin_panel_six_sections_and_staff_permissions(self):
+		super_admin = User.objects.create_superuser(
+			username='panel-super',
+			email='panel.super@example.com',
+			password='Admin-Vault-9991!',
+		)
+		self.client.force_authenticate(user=super_admin)
+
+		# 1. Product & Inventory (categories, products, variations, auto-hide out-of-stock)
+		cat_res = self.client.post(
+			'/api/admin/catalog/categories/',
+			{'name': 'Smart Home', 'parent': self.category.pk, 'collection_tag': 'Featured 2026'},
+			format='json',
+		)
+		self.assertEqual(cat_res.status_code, 201)
+
+		var_res = self.client.post(
+			f'/api/admin/catalog/products/{self.product.pk}/variations/',
+			{'sku': 'SKU-RED-M', 'size': 'M', 'color': 'Red', 'material': 'Cotton', 'stock': 4},
+			format='json',
+		)
+		self.assertEqual(var_res.status_code, 201)
+
+		# 4. Promotions (coupon) & checkout discount
+		coupon_res = self.client.post(
+			'/api/admin/marketing/coupons/',
+			{'code': 'SAVE20', 'discount_type': 'percent', 'discount_value': '20.00', 'min_order_amount': '10.00'},
+			format='json',
+		)
+		self.assertEqual(coupon_res.status_code, 201)
+
+		# Place order with coupon via customer
+		self.client.force_authenticate(user=self.user)
+		self.client.post('/api/cart/add/', {'product_id': self.product.pk, 'quantity': 2}, format='json')
+		order_res = self.client.post(
+			'/api/orders/create/',
+			{**self.checkout_payload(), 'coupon_code': 'SAVE20'},
+			format='json',
+		)
+		self.assertEqual(order_res.status_code, 201)
+		order_id = order_res.data['order_id']
+
+		# 2. Order document & Returns/Refunds + restock
+		self.client.force_authenticate(user=super_admin)
+		doc_res = self.client.get(f'/api/admin/orders/{order_id}/document/?type=invoice')
+		self.assertEqual(doc_res.status_code, 200)
+		self.assertEqual(doc_res.data['order']['coupon_code'], 'SAVE20')
+
+		ret_res = self.client.post(
+			'/api/admin/returns/',
+			{'order': order_id, 'reason': 'Wrong size'},
+			format='json',
+		)
+		self.assertEqual(ret_res.status_code, 201)
+		ret_id = ret_res.data['id']
+		stock_before_restock = Product.objects.get(pk=self.product.pk).stock
+		refund_res = self.client.patch(
+			f'/api/admin/returns/{ret_id}/',
+			{'status': 'refunded', 'restock': True},
+			format='json',
+		)
+		self.assertEqual(refund_res.status_code, 200)
+		self.assertEqual(Product.objects.get(pk=self.product.pk).stock, stock_before_restock + 2)
+
+		# 3. CRM customers & moderation
+		crm_res = self.client.get('/api/admin/customers/')
+		self.assertEqual(crm_res.status_code, 200)
+		mod_res = self.client.patch(
+			f'/api/admin/customers/{self.user.pk}/',
+			{'customer_tier': 'vip'},
+			format='json',
+		)
+		self.assertEqual(mod_res.status_code, 200)
+		self.assertEqual(mod_res.data['customer_tier'], 'vip')
+
+		# 5. Analytics & CSV export
+		ana_res = self.client.get('/api/admin/analytics/')
+		self.assertEqual(ana_res.status_code, 200)
+		csv_res = self.client.get('/api/admin/analytics/export/')
+		self.assertEqual(csv_res.status_code, 200)
+		self.assertIn('Order ID', csv_res.content.decode())
+
+		# 6. Store settings & sub-admin permissions enforcement
+		cfg_res = self.client.put(
+			'/api/admin/settings/',
+			{'hero_title': 'Curated Luxury Essentials', 'tax_rate_percent': '12.00'},
+			format='json',
+		)
+		self.assertEqual(cfg_res.status_code, 200)
+		public_cfg = APIClient().get('/api/store-config/')
+		self.assertEqual(public_cfg.data['hero_title'], 'Curated Luxury Essentials')
+
+		sub_staff = self.client.post(
+			'/api/admin/staff/',
+			{
+				'username': 'warehouse-sub',
+				'email': 'warehouse@example.com',
+				'password': 'SubStaff-Vault-4821!',
+				'role_label': 'Warehouse Staff',
+				'can_manage_products': True,
+				'can_manage_orders': True,
+				'can_view_analytics': False,
+			},
+			format='json',
+		)
+		self.assertEqual(sub_staff.status_code, 201)
+
+		warehouse_user = User.objects.get(username='warehouse-sub')
+		self.client.force_authenticate(user=warehouse_user)
+		self.assertEqual(self.client.get('/api/admin/catalog/').status_code, 200)
+		self.assertEqual(self.client.get('/api/admin/analytics/').status_code, 403)

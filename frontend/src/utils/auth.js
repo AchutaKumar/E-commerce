@@ -1,3 +1,30 @@
+const DEFAULT_STAFF_PERMISSIONS = {
+    can_manage_products: true,
+    can_manage_orders: true,
+    can_manage_customers: true,
+    can_manage_marketing: true,
+    can_view_analytics: true,
+    can_manage_settings: true,
+};
+
+export const saveAdminPermissions = (permissions) => {
+    if (permissions && typeof permissions === 'object') {
+        localStorage.setItem('admin_permissions', JSON.stringify(permissions));
+    }
+};
+
+export const getAdminPermissions = () => {
+    try {
+        const raw = localStorage.getItem('admin_permissions');
+        if (raw) {
+            return JSON.parse(raw);
+        }
+    } catch {
+        // Fallback to full permissions only for legacy tokens before re-sync
+    }
+    return isAdminUser() ? DEFAULT_STAFF_PERMISSIONS : {};
+};
+
 export const saveToken = (token) => {
     if (token && token.access) {
         localStorage.setItem('access_token', token.access);
@@ -11,6 +38,9 @@ export const saveToken = (token) => {
     if (token && token.is_seller !== undefined) {
         localStorage.setItem('is_seller', token.is_seller ? 'true' : 'false');
     }
+    if (token && token.permissions !== undefined) {
+        saveAdminPermissions(token.permissions);
+    }
 };
 
 export const clearToken = () => {
@@ -18,6 +48,7 @@ export const clearToken = () => {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('is_staff');
     localStorage.removeItem('is_seller');
+    localStorage.removeItem('admin_permissions');
 };
 
 export const getAccessToken = () => {

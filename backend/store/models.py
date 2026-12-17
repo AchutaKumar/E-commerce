@@ -6,6 +6,14 @@ from django.contrib.auth.models import User
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(max_length=100, unique=True)
+    parent = models.ForeignKey(
+        'self',
+        related_name='subcategories',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    collection_tag = models.CharField(max_length=80, blank=True, default='', db_default='')
 
     def __str__(self):
         return self.name
@@ -24,14 +32,40 @@ class Product(models.Model):
     description = models.TextField(blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.PositiveIntegerField(default=10, db_default=10)
+    low_stock_threshold = models.PositiveIntegerField(default=5, db_default=5)
+    hide_when_out_of_stock = models.BooleanField(default=False, db_default=False)
     image = models.ImageField(upload_to='product/', blank=True, null=True)
+    video_url = models.URLField(blank=True, default='', db_default='')
+    tags = models.CharField(max_length=255, blank=True, default='', db_default='')
+    views_count = models.PositiveIntegerField(default=0, db_default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
 
 
+class ProductVariation(models.Model):
+    product = models.ForeignKey(Product, related_name='variations', on_delete=models.CASCADE)
+    sku = models.CharField(max_length=64, blank=True, default='')
+    size = models.CharField(max_length=40, blank=True, default='')
+    color = models.CharField(max_length=40, blank=True, default='')
+    material = models.CharField(max_length=60, blank=True, default='')
+    price_adjustment = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    stock = models.PositiveIntegerField(default=10)
+
+    def __str__(self):
+        parts = [p for p in (self.size, self.color, self.material) if p]
+        return f"{self.product.name} ({' / '.join(parts) or self.sku or 'Variant'})"
+
+
 class UserProfile(models.Model):
+    TIER_STANDARD = 'standard'
+    TIER_VIP = 'vip'
+    TIER_CHOICES = [
+        (TIER_STANDARD, 'Standard Buyer'),
+        (TIER_VIP, 'VIP Customer'),
+    ]
+
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     bio = models.TextField(blank=True)
     avatar = models.URLField(blank=True)
@@ -39,6 +73,13 @@ class UserProfile(models.Model):
     is_seller = models.BooleanField(default=False, db_default=False)
     store_name = models.CharField(max_length=120, blank=True, default='', db_default='')
     email_verified = models.BooleanField(default=False, db_default=False)
+    customer_tier = models.CharField(
+        max_length=20,
+        choices=TIER_CHOICES,
+        default=TIER_STANDARD,
+        db_default=TIER_STANDARD,
+    )
+    is_blocked = models.BooleanField(default=False, db_default=False)
 
     def __str__(self):
         return self.user.username
@@ -87,6 +128,10 @@ class Order(models.Model):
         db_default='LoyalKart Express',
     )
     estimated_delivery = models.DateField(null=True, blank=True)
+    coupon_code = models.CharField(max_length=40, blank=True, default='', db_default='')
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0, db_default=0)
+    shipping_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0, db_default=0)
+    tax_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0, db_default=0)
 
     def save(self, *args, **kwargs):
         if not self.tracking_number:
@@ -160,3 +205,147 @@ class CartItem(models.Model):
     @property
     def subtotal(self):
         return self.quantity * self.product.price
+
+
+class ReturnRequest(models.Model):
+    STATUS_REQUESTED = 'requested'
+    STATUS_APPROVED = 'approved'
+    STATUS_REFUNDED = 'refunded'
+    STATUS_REJECTED = 'rejected'
+    STATUS_CHOICES = [
+        (STATUS_REQUESTED, 'Requested'),
+        (STATUS_APPROVED, 'Approved'),
+        (STATUS_REFUNDED, 'Refunded'),
+        (STATUS_REJECTED, 'Rejected'),
+    ]
+
+    order = models.ForeignKey(Order, related_name='return_requests', on_delete=models.CASCADE)
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REQUESTED)
+    refund_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    restocked = models.BooleanField(default=False)
+    admin_note = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ProductReview(models.Model):
+    product = models.ForeignKey(Product, related_name='reviews', on_delete=models.CASCADE)
+    user = models.ForeignKey(User, related_name='reviews', on_delete=models.CASCADE)
+    rating = models.PositiveSmallIntegerField(default=5)
+    comment = models.TextField()
+    is_approved = models.BooleanField(default=True)
+    admin_reply = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class SupportInquiry(models.Model):
+    STATUS_OPEN = 'open'
+    STATUS_IN_PROGRESS = 'in_progress'
+    STATUS_RESOLVED = 'resolved'
+    STATUS_CHOICES = [
+        (STATUS_OPEN, 'Open'),
+        (STATUS_IN_PROGRESS, 'In Progress'),
+        (STATUS_RESOLVED, 'Resolved'),
+    ]
+
+    user = models.ForeignKey(User, related_name='support_inquiries', on_delete=models.SET_NULL, null=True, blank=True)
+    name = models.CharField(max_length=120)
+    email = models.EmailField()
+    subject = models.CharField(max_length=180)
+    message = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    admin_reply = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class Coupon(models.Model):
+    TYPE_PERCENT = 'percent'
+    TYPE_FIXED = 'fixed'
+    TYPE_BOGO = 'bogo'
+    TYPE_FREE_SHIPPING = 'free_shipping'
+    TYPE_CHOICES = [
+        (TYPE_PERCENT, 'Percentage Discount'),
+        (TYPE_FIXED, 'Fixed Amount Discount'),
+        (TYPE_BOGO, 'Buy One Get One (BOGO)'),
+        (TYPE_FREE_SHIPPING, 'Free Shipping'),
+    ]
+
+    code = models.CharField(max_length=40, unique=True)
+    discount_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default=TYPE_PERCENT)
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    min_order_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class FlashSale(models.Model):
+    title = models.CharField(max_length=120)
+    category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL)
+    discount_percent = models.PositiveSmallIntegerField(default=10)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class StoreSettings(models.Model):
+    announcement_text = models.CharField(
+        max_length=220,
+        default='Complimentary standard shipping on orders over $50 · 30-day easy returns',
+    )
+    hero_kicker = models.CharField(max_length=80, default='NEW SEASON · LOYALKART')
+    hero_title = models.CharField(max_length=160, default='Modern essentials built for everyday pace.')
+    hero_subtitle = models.TextField(
+        default='Discover thoughtfully designed pieces curated across apparel, electronics, and lifestyle.',
+    )
+    hero_cta_text = models.CharField(max_length=60, default='Shop Collection')
+    promo_popup_enabled = models.BooleanField(default=False)
+    promo_popup_text = models.TextField(blank=True, default='')
+    about_text = models.TextField(
+        default='Founded with a focus on lasting quality, LoyalKart brings curated essentials directly to customers worldwide.',
+    )
+    return_policy_text = models.TextField(
+        default='All unused items in original packaging are eligible for a 30-day hassle-free return or exchange.',
+    )
+    shipping_policy_text = models.TextField(
+        default='Orders process in 1–2 business days with tracked courier delivery.',
+    )
+    payment_cod_enabled = models.BooleanField(default=True)
+    payment_card_enabled = models.BooleanField(default=True)
+    payment_upi_enabled = models.BooleanField(default=True)
+    payment_wallet_enabled = models.BooleanField(default=True)
+    free_shipping_threshold = models.DecimalField(max_digits=10, decimal_places=2, default=50)
+    flat_shipping_rate = models.DecimalField(max_digits=10, decimal_places=2, default=7.99)
+    weight_rate_per_kg = models.DecimalField(max_digits=10, decimal_places=2, default=2.50)
+    regional_shipping_notes = models.TextField(
+        blank=True,
+        default='Standard rates apply nationwide; remote zones may incur +$5 surcharge.',
+    )
+    tax_rate_percent = models.DecimalField(max_digits=5, decimal_places=2, default=18.00)
+    auto_hide_out_of_stock = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class StaffPermission(models.Model):
+    user = models.OneToOneField(User, related_name='staff_permission', on_delete=models.CASCADE)
+    role_label = models.CharField(max_length=80, default='Store Manager')
+    can_manage_products = models.BooleanField(default=True)
+    can_manage_orders = models.BooleanField(default=True)
+    can_manage_customers = models.BooleanField(default=True)
+    can_manage_marketing = models.BooleanField(default=True)
+    can_view_analytics = models.BooleanField(default=True)
+    can_manage_settings = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)

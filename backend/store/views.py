@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny, IsAdminUser
 from django.contrib.auth.models import User
-from django.db.models import ProtectedError, Q
+from django.db.models import F, ProtectedError, Q
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -20,10 +20,12 @@ from .models import (
     Cart,
     CartItem,
     Category,
+    Coupon,
     Order,
     OrderItem,
     OrderNotification,
     Product,
+    StoreSettings,
     UserProfile,
 )
 from .serializers import (
@@ -49,6 +51,7 @@ from .serializers import (
     UserRegistrationSerializer,
     UserSerializer,
 )
+from .admin_views import require_admin_perm
 from .services import (
     can_send_email,
     ensure_order_tracking,
@@ -71,13 +74,26 @@ class ProductPagination(PageNumberPagination):
 def get_products(req):
     query = req.GET.get('q', '')
     category_id = req.GET.get('category', 'All')
+    tag_filter = req.GET.get('tag', '').strip()
 
-    products = Product.objects.select_related('category', 'seller', 'seller__userprofile').all()
+    products = (
+        Product.objects.select_related('category', 'seller', 'seller__userprofile')
+        .prefetch_related('variations')
+        .all()
+    )
+    store_cfg = StoreSettings.get_solo()
+    if store_cfg.auto_hide_out_of_stock:
+        products = products.filter(stock__gt=0)
+    else:
+        products = products.exclude(hide_when_out_of_stock=True, stock__lte=0)
 
     if query:
         products = products.filter(
-            Q(name__icontains=query) | Q(description__icontains=query)
+            Q(name__icontains=query) | Q(description__icontains=query) | Q(tags__icontains=query)
         )
+
+    if tag_filter:
+        products = products.filter(tags__icontains=tag_filter)
 
     if category_id and category_id != 'All':
         if category_id.isdigit():
@@ -96,7 +112,12 @@ def get_products(req):
 @api_view(['GET'])
 def get_product(req, pk):
     try:
-        product = Product.objects.select_related('category', 'seller', 'seller__userprofile').get(id=pk)
+        Product.objects.filter(id=pk).update(views_count=F('views_count') + 1)
+        product = (
+            Product.objects.select_related('category', 'seller', 'seller__userprofile')
+            .prefetch_related('variations')
+            .get(id=pk)
+        )
         serializer = ProductSerializer(product, context={'request': req})
         return Response(serializer.data)
     except Product.DoesNotExist:
@@ -264,10 +285,25 @@ def create_order(req):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-            total = sum(
+            subtotal = sum(
                 (locked_products[item.product_id].price * item.quantity for item in items),
                 Decimal('0.00'),
             )
+            coupon_code = (req.data.get('coupon_code') or '').strip().upper()
+            discount_amount = Decimal('0.00')
+            if coupon_code:
+                coupon = Coupon.objects.filter(code=coupon_code, is_active=True).first()
+                if coupon and (not coupon.expires_at or coupon.expires_at >= timezone.now()) and subtotal >= coupon.min_order_amount:
+                    if coupon.discount_type == Coupon.TYPE_PERCENT:
+                        discount_amount = (subtotal * coupon.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+                    elif coupon.discount_type == Coupon.TYPE_FIXED:
+                        discount_amount = min(subtotal, coupon.discount_value)
+                    elif coupon.discount_type == Coupon.TYPE_BOGO:
+                        discount_amount = (subtotal * Decimal('0.50')).quantize(Decimal('0.01'))
+                else:
+                    coupon_code = ''
+
+            total = max(Decimal('0.00'), subtotal - discount_amount)
             order = Order.objects.create(
                 user=req.user,
                 total_amount=total,
@@ -275,6 +311,8 @@ def create_order(req):
                 shipping_address=checkout['address'],
                 phone_number=checkout['phone'],
                 payment_method=checkout['payment_method'],
+                coupon_code=coupon_code,
+                discount_amount=discount_amount,
                 estimated_delivery=(timezone.now().date() + timedelta(days=5)),
             )
             OrderItem.objects.bulk_create([
@@ -320,6 +358,9 @@ def get_orders(req):
     )
 
     if req.user.is_staff and req.GET.get('scope') == 'all':
+        denied = require_admin_perm(req, 'can_manage_orders')
+        if denied:
+            return denied
         status_filter = req.GET.get('status', '').strip()
         if status_filter and status_filter != 'all':
             orders = orders.filter(status=status_filter)
@@ -413,6 +454,10 @@ def track_order(req):
 @api_view(['POST', 'PATCH'])
 @permission_classes([IsAuthenticated, IsAdminUser])
 def update_order_status_view(req, pk):
+    denied = require_admin_perm(req, 'can_manage_orders')
+    if denied:
+        return denied
+
     order = Order.objects.filter(pk=pk).first()
     if order is None:
         return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)

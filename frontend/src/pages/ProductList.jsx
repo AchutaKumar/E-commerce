@@ -41,6 +41,8 @@ function ProductList() {
         }
     );
 
+    const { data: storeConfig } = useSWR(apiUrl("/api/store-config/"), fetcher);
+
     const getKey = (pageIndex, previousPageData) => {
         if (previousPageData && !previousPageData.next) return null;
 
@@ -107,16 +109,40 @@ function ProductList() {
         <div className="products-container">
             {isLandingView && (
                 <div className="landing-shell">
+                    {storeConfig?.promo_popup_enabled && storeConfig?.promo_popup_title && (
+                        <div className="status-banner info" style={{ marginBottom: 14 }}>
+                            <Sparkles size={16} aria-hidden="true" />
+                            <span>
+                                <strong>{storeConfig.promo_popup_title}</strong>
+                                {storeConfig.promo_popup_text ? ` — ${storeConfig.promo_popup_text}` : ""}
+                            </span>
+                        </div>
+                    )}
+                    {storeConfig?.active_flash_sale && (
+                        <div className="status-banner success" style={{ marginBottom: 14 }}>
+                            <Sparkles size={16} aria-hidden="true" />
+                            <span>
+                                <strong>FLASH SALE: {storeConfig.active_flash_sale.title}</strong>
+                                {` · Save ${storeConfig.active_flash_sale.discount_percent}%`}
+                                {storeConfig.active_flash_sale.category_name
+                                    ? ` on ${storeConfig.active_flash_sale.category_name}`
+                                    : " storewide"}
+                            </span>
+                        </div>
+                    )}
                     <section className="landing-hero" aria-labelledby="landing-title">
                         <div className="landing-copy">
-                            <span className="landing-kicker">NEW SEASON &middot; LOYALKART</span>
+                            <span className="landing-kicker">
+                                {storeConfig?.hero_kicker || "NEW SEASON · LOYALKART"}
+                            </span>
                             <h1 id="landing-title">
-                                Modern essentials built for everyday pace.
+                                {storeConfig?.hero_title || "Modern essentials built for everyday pace."}
                             </h1>
                             <p className="landing-description">
-                                {categories.length > 0
-                                    ? `Discover thoughtfully designed pieces across ${categories.map((category) => category.name.toLowerCase()).join(", ")}.`
-                                    : "Discover the latest curated arrivals in the LoyalKart collection."}
+                                {storeConfig?.hero_subtitle ||
+                                    (categories.length > 0
+                                        ? `Discover thoughtfully designed pieces across ${categories.map((category) => category.name.toLowerCase()).join(", ")}.`
+                                        : "Discover the latest curated arrivals in the LoyalKart collection.")}
                             </p>
                             <div className="landing-cta-group">
                                 <button type="button" className="landing-cta" onClick={scrollToCollection}>
@@ -135,7 +161,13 @@ function ProductList() {
 
                         <div className="landing-visual">
                             <div className="landing-visual-media">
-                                {featuredProduct ? (
+                                {storeConfig?.hero_banner_url ? (
+                                    <img
+                                        src={storeConfig.hero_banner_url}
+                                        alt={storeConfig.hero_title || "Featured store banner"}
+                                        className="landing-image"
+                                    />
+                                ) : featuredProduct ? (
                                     <ProductImage
                                         src={featuredProduct.image}
                                         alt={featuredProduct.name}

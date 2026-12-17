@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import useSWR from "swr";
 import {
     Search,
     ShoppingBag,
@@ -16,8 +17,11 @@ import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { useNotifications } from "../context/NotificationContext.jsx";
 import { clearToken, isAuthenticated, isAdminUser, isSellerUser } from "../utils/auth.js";
+import { apiUrl } from "../utils/api.js";
 import { getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist.js";
 import "../static/NavBar.css";
+
+const configFetcher = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const formatShortTime = (iso) => {
     if (!iso) return "";
@@ -48,6 +52,7 @@ const NavBar = () => {
     const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
     const [isNotifOpen, setIsNotifOpen] = useState(false);
     const [watchlistCount, setWatchlistCount] = useState(() => getWatchlist().length);
+    const { data: storeConfig } = useSWR(apiUrl("/api/store-config/"), configFetcher);
     const searchInputRef = useRef(null);
     const notifRef = useRef(null);
 
@@ -142,7 +147,8 @@ const NavBar = () => {
                 <p>
                     {isSellerOnly
                         ? "LoyalKart Seller Center · Manage your catalog, stock levels, and buyer dispatch"
-                        : "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
+                        : storeConfig?.announcement_text ||
+                          "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
                 </p>
             </div>
             <nav className="navbar" aria-label="Primary">
@@ -354,9 +360,9 @@ const NavBar = () => {
 
                             {isAdmin && (
                                 <Link
-                                    to="/admin/orders"
+                                    to="/admin"
                                     className="navbar-btn-ghost navbar-admin-link"
-                                    title="Manage Store Orders & Inventory"
+                                    title="Open 6-Section Admin Control Center"
                                 >
                                     <ShieldCheck size={15} aria-hidden="true" />
                                     <span>Admin</span>

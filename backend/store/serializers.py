@@ -15,11 +15,19 @@ from .models import (
     Cart,
     CartItem,
     Category,
+    Coupon,
+    FlashSale,
     Order,
     OrderItem,
     OrderNotification,
     OrderStatusHistory,
     Product,
+    ProductReview,
+    ProductVariation,
+    ReturnRequest,
+    StaffPermission,
+    StoreSettings,
+    SupportInquiry,
     UserProfile,
 )
 from .services import decode_uid_to_user, email_verification_token
@@ -39,7 +47,22 @@ def _validate_phone_value(value):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = '__all__'
+        fields = ['id', 'name', 'slug']
+
+
+class AdminCategorySerializer(serializers.ModelSerializer):
+    parent_name = serializers.CharField(source='parent.name', read_only=True, default='')
+
+    class Meta:
+        model = Category
+        fields = ['id', 'name', 'slug', 'parent', 'parent_name', 'collection_tag']
+
+
+class ProductVariationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductVariation
+        fields = ['id', 'product', 'sku', 'size', 'color', 'material', 'price_adjustment', 'stock']
+        extra_kwargs = {'product': {'required': False}}
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -47,6 +70,7 @@ class ProductSerializer(serializers.ModelSerializer):
     image = serializers.SerializerMethodField()
     seller_username = serializers.SerializerMethodField()
     seller_store_name = serializers.SerializerMethodField()
+    variations = ProductVariationSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
@@ -60,7 +84,13 @@ class ProductSerializer(serializers.ModelSerializer):
             'description',
             'price',
             'stock',
+            'low_stock_threshold',
+            'hide_when_out_of_stock',
             'image',
+            'video_url',
+            'tags',
+            'views_count',
+            'variations',
             'created_at',
         ]
 
@@ -196,10 +226,47 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return user
 
 
+def get_staff_permissions_dict(user):
+    if not user or not user.is_staff:
+        return None
+    if user.is_superuser:
+        return {
+            'role_label': 'Super Admin',
+            'can_manage_products': True,
+            'can_manage_orders': True,
+            'can_manage_customers': True,
+            'can_manage_marketing': True,
+            'can_view_analytics': True,
+            'can_manage_settings': True,
+        }
+    perm = StaffPermission.objects.filter(user=user).first()
+    if perm is None:
+        return {
+            'role_label': 'Store Admin',
+            'can_manage_products': True,
+            'can_manage_orders': True,
+            'can_manage_customers': True,
+            'can_manage_marketing': True,
+            'can_view_analytics': True,
+            'can_manage_settings': True,
+        }
+    return {
+        'role_label': perm.role_label,
+        'can_manage_products': perm.can_manage_products,
+        'can_manage_orders': perm.can_manage_orders,
+        'can_manage_customers': perm.can_manage_customers,
+        'can_manage_marketing': perm.can_manage_marketing,
+        'can_view_analytics': perm.can_view_analytics,
+        'can_manage_settings': perm.can_manage_settings,
+    }
+
+
 class UserProfileSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField(read_only=True)
+    is_superuser = serializers.BooleanField(read_only=True)
     is_seller = serializers.BooleanField(source='userprofile.is_seller', read_only=True)
     email_verified = serializers.BooleanField(source='userprofile.email_verified', read_only=True)
+    permissions = serializers.SerializerMethodField()
     store_name = serializers.CharField(
         source='userprofile.store_name',
         required=False,
@@ -219,11 +286,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'username',
             'email',
             'is_staff',
+            'is_superuser',
             'is_seller',
             'email_verified',
+            'permissions',
             'store_name',
             'phone_number',
         ]
+
+    def get_permissions(self, obj):
+        return get_staff_permissions_dict(obj)
 
     def validate_email(self, value):
         email = value.strip().lower()
@@ -338,6 +410,10 @@ class OrderSerializer(serializers.ModelSerializer):
             'carrier',
             'estimated_delivery',
             'total_amount',
+            'coupon_code',
+            'discount_amount',
+            'shipping_fee',
+            'tax_amount',
             'shipping_name',
             'shipping_address',
             'phone_number',
@@ -422,11 +498,27 @@ class ProductCreateSerializer(serializers.ModelSerializer):
         min_value=Decimal('0.01'),
     )
     stock = serializers.IntegerField(min_value=0, required=False, default=10)
+    low_stock_threshold = serializers.IntegerField(min_value=0, required=False, default=5)
+    hide_when_out_of_stock = serializers.BooleanField(required=False, default=False)
     image = serializers.ImageField(required=False, allow_null=True)
+    video_url = serializers.URLField(required=False, allow_blank=True, default='')
+    tags = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
 
     class Meta:
         model = Product
-        fields = ['id', 'name', 'description', 'price', 'stock', 'image', 'category']
+        fields = [
+            'id',
+            'name',
+            'description',
+            'price',
+            'stock',
+            'low_stock_threshold',
+            'hide_when_out_of_stock',
+            'image',
+            'video_url',
+            'tags',
+            'category',
+        ]
 
     def validate_image(self, image):
         if image and image.size > 10 * 1024 * 1024:
@@ -436,6 +528,141 @@ class ProductCreateSerializer(serializers.ModelSerializer):
 
 class ProductUpdateSerializer(ProductCreateSerializer):
     stock = serializers.IntegerField(min_value=0, required=False)
+    low_stock_threshold = serializers.IntegerField(min_value=0, required=False)
+    hide_when_out_of_stock = serializers.BooleanField(required=False)
+    video_url = serializers.URLField(required=False, allow_blank=True)
+    tags = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
+class ReturnRequestSerializer(serializers.ModelSerializer):
+    order_tracking = serializers.CharField(source='order.tracking_number', read_only=True)
+    order_total = serializers.DecimalField(source='order.total_amount', max_digits=10, decimal_places=2, read_only=True)
+    customer_username = serializers.CharField(source='order.user.username', read_only=True, default='')
+
+    class Meta:
+        model = ReturnRequest
+        fields = [
+            'id',
+            'order',
+            'order_tracking',
+            'order_total',
+            'customer_username',
+            'reason',
+            'status',
+            'refund_amount',
+            'restocked',
+            'admin_note',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class ProductReviewSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = ProductReview
+        fields = [
+            'id',
+            'product',
+            'product_name',
+            'user',
+            'username',
+            'rating',
+            'comment',
+            'is_approved',
+            'admin_reply',
+            'created_at',
+        ]
+        read_only_fields = ['user']
+
+
+class SupportInquirySerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True, default='')
+
+    class Meta:
+        model = SupportInquiry
+        fields = [
+            'id',
+            'user',
+            'username',
+            'name',
+            'email',
+            'subject',
+            'message',
+            'status',
+            'admin_reply',
+            'created_at',
+        ]
+        read_only_fields = ['user']
+
+
+class CouponSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Coupon
+        fields = [
+            'id',
+            'code',
+            'discount_type',
+            'discount_value',
+            'min_order_amount',
+            'is_active',
+            'expires_at',
+            'created_at',
+        ]
+
+    def validate_code(self, value):
+        return value.strip().upper()
+
+
+class FlashSaleSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True, default='All Categories')
+
+    class Meta:
+        model = FlashSale
+        fields = [
+            'id',
+            'title',
+            'category',
+            'category_name',
+            'discount_percent',
+            'starts_at',
+            'ends_at',
+            'is_active',
+            'created_at',
+        ]
+
+
+class StoreSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StoreSettings
+        fields = '__all__'
+
+
+class StaffPermissionSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+    is_active = serializers.BooleanField(source='user.is_active', read_only=True)
+
+    class Meta:
+        model = StaffPermission
+        fields = [
+            'id',
+            'user',
+            'username',
+            'email',
+            'is_active',
+            'role_label',
+            'can_manage_products',
+            'can_manage_orders',
+            'can_manage_customers',
+            'can_manage_marketing',
+            'can_view_analytics',
+            'can_manage_settings',
+            'updated_at',
+        ]
+        read_only_fields = ['user']
 
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -450,8 +677,11 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         data = super().validate(attrs)
         profile = UserProfile.objects.filter(user=self.user).values(
-            'is_seller', 'email_verified'
+            'is_seller', 'email_verified', 'is_blocked'
         ).first() or {}
+
+        if profile.get('is_blocked', False):
+            raise AuthenticationFailed('Your account has been suspended. Please contact support.')
 
         if (
             getattr(settings, 'REQUIRE_EMAIL_VERIFICATION', False)
@@ -461,9 +691,11 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
             raise AuthenticationFailed('Please verify your email address before signing in.')
 
         data['is_staff'] = self.user.is_staff
+        data['is_superuser'] = self.user.is_superuser
         data['is_seller'] = bool(profile.get('is_seller', False))
         data['email_verified'] = bool(profile.get('email_verified', False))
         data['email'] = self.user.email
+        data['permissions'] = get_staff_permissions_dict(self.user)
         return data
 
 

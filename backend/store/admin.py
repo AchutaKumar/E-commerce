@@ -1,11 +1,19 @@
 from django.contrib import admin
 from .models import (
     Category,
+    Coupon,
+    FlashSale,
     Order,
     OrderItem,
     OrderNotification,
     OrderStatusHistory,
     Product,
+    ProductReview,
+    ProductVariation,
+    ReturnRequest,
+    StaffPermission,
+    StoreSettings,
+    SupportInquiry,
     UserProfile,
 )
 
@@ -40,6 +48,14 @@ class OrderNotificationAdmin(admin.ModelAdmin):
 
 admin.site.register(Category)
 admin.site.register(Product)
+admin.site.register(ProductVariation)
+admin.site.register(ReturnRequest)
+admin.site.register(ProductReview)
+admin.site.register(SupportInquiry)
+admin.site.register(Coupon)
+admin.site.register(FlashSale)
+admin.site.register(StoreSettings)
+admin.site.register(StaffPermission)
 admin.site.register(UserProfile)
 admin.site.register(OrderItem)
 admin.site.register(OrderStatusHistory)

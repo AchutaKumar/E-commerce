@@ -12,8 +12,7 @@ import ResetPassword from "./pages/ResetPassword";
 import VerifyEmail from "./pages/VerifyEmail";
 import PrivateRouter from "./components/PrivateRouter";
 import AdminRouter from "./components/AdminRouter";
-import AdminAddProduct from "./pages/AdminAddProduct";
-import AdminOrders from "./pages/AdminOrders";
+import AdminPanel from "./pages/AdminPanel";
 import AdminLogin from "./pages/AdminLogin";
 import ScrollToTop from "./components/ScrollToTop";
 import './static/App.css';
@@ -28,7 +27,7 @@ import { CartProvider } from "./context/CardContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { useEffect } from "react";
-import { getAccessToken, clearToken, isSellerOnlyUser } from "./utils/auth";
+import { getAccessToken, clearToken, isSellerOnlyUser, saveAdminPermissions } from "./utils/auth";
 import { apiUrl } from "./utils/api";
 
 const CustomerRoute = () => {
@@ -60,6 +59,9 @@ const App = () => {
             }
             if (profile.is_seller !== undefined) {
               localStorage.setItem('is_seller', profile.is_seller ? 'true' : 'false');
+            }
+            if (profile.permissions !== undefined) {
+              saveAdminPermissions(profile.permissions);
             }
           }
         } catch {
@@ -108,8 +110,9 @@ const App = () => {
                   </Route>
 
                   <Route element={<AdminRouter />}>
-                    <Route path="/admin/add-product" element={<AdminAddProduct />} />
-                    <Route path="/admin/orders" element={<AdminOrders />} />
+                    <Route path="/admin" element={<AdminPanel />} />
+                    <Route path="/admin/add-product" element={<AdminPanel defaultSection="products" />} />
+                    <Route path="/admin/orders" element={<AdminPanel defaultSection="orders" />} />
                   </Route>
                   <Route path="/admin/login" element={<AdminLogin />} />
 

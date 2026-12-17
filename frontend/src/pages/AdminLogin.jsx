@@ -38,7 +38,7 @@ const AdminLogin = () => {
                 saveToken(data);
                 if (isAdminUser()) {
                     showToast("Signed in to Admin Portal.", "success");
-                    navigate("/admin/add-product");
+                    navigate("/admin");
                 } else {
                     clearToken();
                     setMsg("Access denied. You do not have administrative privileges.");

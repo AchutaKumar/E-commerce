@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
     ArrowLeft,
@@ -9,6 +9,9 @@ import {
     CheckCircle2,
     AlertCircle,
     Truck,
+    Smartphone,
+    Wallet,
+    Tag,
 } from "lucide-react";
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -31,12 +34,58 @@ function CheakoutPage() {
         name: "",
         address: "",
         phone: "",
-        payment_method: "COD"
+        payment_method: "COD",
+        coupon_code: "",
     });
+    const [storeConfig, setStoreConfig] = useState(null);
+    const [couponInput, setCouponInput] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [couponStatus, setCouponStatus] = useState("");
 
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState(null);
     const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+    useEffect(() => {
+        let active = true;
+        fetch(apiUrl("/api/store-config/"))
+            .then((r) => (r.ok ? r.json() : null))
+            .then((cfg) => {
+                if (active && cfg) setStoreConfig(cfg);
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const handleApplyCoupon = async () => {
+        const code = couponInput.trim().toUpperCase();
+        if (!code) return;
+        setCouponStatus("");
+        try {
+            const res = await authFetch(apiUrl("/api/coupons/validate/"), {
+                method: "POST",
+                body: JSON.stringify({ code, subtotal: total.toFixed(2) }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setAppliedCoupon(null);
+                setForm((prev) => ({ ...prev, coupon_code: "" }));
+                setCouponStatus(data.error || "Invalid promo code.");
+                return;
+            }
+            setAppliedCoupon(data);
+            setForm((prev) => ({ ...prev, coupon_code: data.code }));
+            setCouponStatus(`Applied ${data.code}!`);
+            showToast(`Promo code ${data.code} applied.`, "success");
+        } catch {
+            setCouponStatus("Could not verify promo code.");
+        }
+    };
+
+    const discountAmount = Number(appliedCoupon?.discount_amount || 0);
+    const finalTotal = Math.max(0, total - discountAmount);
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
@@ -229,36 +278,93 @@ function CheakoutPage() {
                             <div className="field-group">
                                 <span className="field-label">Payment Method</span>
                                 <div className="payment-options-grid" role="radiogroup" aria-label="Payment option">
-                                    <label className={`payment-option-card ${form.payment_method === "COD" ? "is-selected" : ""}`}>
-                                        <input
-                                            type="radio"
-                                            name="payment_method"
-                                            value="COD"
-                                            checked={form.payment_method === "COD"}
-                                            onChange={handleInputChange}
-                                        />
-                                        <Banknote size={18} aria-hidden="true" />
-                                        <div>
-                                            <strong>Cash on Delivery</strong>
-                                            <span>Pay when your order arrives</span>
-                                        </div>
-                                    </label>
+                                    {(storeConfig?.enable_cod ?? true) && (
+                                        <label className={`payment-option-card ${form.payment_method === "COD" ? "is-selected" : ""}`}>
+                                            <input
+                                                type="radio"
+                                                name="payment_method"
+                                                value="COD"
+                                                checked={form.payment_method === "COD"}
+                                                onChange={handleInputChange}
+                                            />
+                                            <Banknote size={18} aria-hidden="true" />
+                                            <div>
+                                                <strong>Cash on Delivery</strong>
+                                                <span>Pay when your order arrives</span>
+                                            </div>
+                                        </label>
+                                    )}
 
-                                    <label className={`payment-option-card ${form.payment_method === "credit" ? "is-selected" : ""}`}>
-                                        <input
-                                            type="radio"
-                                            name="payment_method"
-                                            value="credit"
-                                            checked={form.payment_method === "credit"}
-                                            onChange={handleInputChange}
-                                        />
-                                        <CreditCard size={18} aria-hidden="true" />
-                                        <div>
-                                            <strong>Online Card Payment</strong>
-                                            <span>Credit or debit card</span>
-                                        </div>
-                                    </label>
+                                    {(storeConfig?.enable_card ?? true) && (
+                                        <label className={`payment-option-card ${form.payment_method === "credit" ? "is-selected" : ""}`}>
+                                            <input
+                                                type="radio"
+                                                name="payment_method"
+                                                value="credit"
+                                                checked={form.payment_method === "credit"}
+                                                onChange={handleInputChange}
+                                            />
+                                            <CreditCard size={18} aria-hidden="true" />
+                                            <div>
+                                                <strong>Online Card Payment</strong>
+                                                <span>Credit or debit card</span>
+                                            </div>
+                                        </label>
+                                    )}
+
+                                    {storeConfig?.enable_upi && (
+                                        <label className={`payment-option-card ${form.payment_method === "UPI" ? "is-selected" : ""}`}>
+                                            <input
+                                                type="radio"
+                                                name="payment_method"
+                                                value="UPI"
+                                                checked={form.payment_method === "UPI"}
+                                                onChange={handleInputChange}
+                                            />
+                                            <Smartphone size={18} aria-hidden="true" />
+                                            <div>
+                                                <strong>UPI Instant</strong>
+                                                <span>GPay, PhonePe, Paytm</span>
+                                            </div>
+                                        </label>
+                                    )}
+
+                                    {storeConfig?.enable_wallets && (
+                                        <label className={`payment-option-card ${form.payment_method === "wallet" ? "is-selected" : ""}`}>
+                                            <input
+                                                type="radio"
+                                                name="payment_method"
+                                                value="wallet"
+                                                checked={form.payment_method === "wallet"}
+                                                onChange={handleInputChange}
+                                            />
+                                            <Wallet size={18} aria-hidden="true" />
+                                            <div>
+                                                <strong>Digital Wallet</strong>
+                                                <span>Apple Pay &amp; digital wallets</span>
+                                            </div>
+                                        </label>
+                                    )}
                                 </div>
+                            </div>
+
+                            <div className="field-group">
+                                <label htmlFor="promo-code" className="field-label">Promo / Coupon Code</label>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                    <input
+                                        type="text"
+                                        id="promo-code"
+                                        className="field-input"
+                                        placeholder="Enter promo code"
+                                        value={couponInput}
+                                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                                    />
+                                    <button type="button" className="btn btn-secondary" onClick={handleApplyCoupon}>
+                                        <Tag size={14} aria-hidden="true" />
+                                        <span>Apply</span>
+                                    </button>
+                                </div>
+                                {couponStatus && <span className="field-hint">{couponStatus}</span>}
                             </div>
 
                             {message && (
@@ -278,7 +384,7 @@ function CheakoutPage() {
                                     className="btn btn-primary btn-lg btn-full"
                                     disabled={loading}
                                 >
-                                    {loading ? "Placing Order…" : `Confirm & Place Order · $${total.toFixed(2)}`}
+                                    {loading ? "Placing Order…" : `Confirm & Place Order · $${finalTotal.toFixed(2)}`}
                                 </button>
                             </div>
                         </form>
@@ -320,13 +426,21 @@ function CheakoutPage() {
                                 <span>Subtotal</span>
                                 <span>${total.toFixed(2)}</span>
                             </div>
+                            {discountAmount > 0 && (
+                                <div className="cost-row">
+                                    <span>Discount ({appliedCoupon?.code})</span>
+                                    <span className="free-shipping-txt">−${discountAmount.toFixed(2)}</span>
+                                </div>
+                            )}
                             <div className="cost-row">
                                 <span>Shipping</span>
-                                <span className="free-shipping-txt">FREE</span>
+                                <span className="free-shipping-txt">
+                                    {appliedCoupon?.free_shipping ? "FREE (Coupon)" : "Calculated at dispatch"}
+                                </span>
                             </div>
                             <div className="cost-row">
-                                <span>Estimated Tax</span>
-                                <span>$0.00</span>
+                                <span>Estimated Tax ({storeConfig?.tax_rate_percent ?? "8.00"}%)</span>
+                                <span>Included</span>
                             </div>
                         </div>
 
@@ -334,7 +448,7 @@ function CheakoutPage() {
 
                         <div className="checkout-final-total-row">
                             <span>Total Due</span>
-                            <span>${total.toFixed(2)}</span>
+                            <span>${finalTotal.toFixed(2)}</span>
                         </div>
                     </div>
                 </aside>

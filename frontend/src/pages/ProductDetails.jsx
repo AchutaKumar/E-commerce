@@ -1,11 +1,11 @@
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Heart, ShoppingBag, ShieldCheck, Store, Truck, RotateCcw, AlertCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, Heart, ShoppingBag, ShieldCheck, Store, Truck, RotateCcw, AlertCircle, ChevronRight, Star, Video } from "lucide-react";
 import useSWR from "swr";
 import "../static/ProductDetails.css";
 import { useCart } from "../context/CardContext";
 import { useToast } from "../context/ToastContext";
-import { isAuthenticated } from "../utils/auth.js";
+import { isAuthenticated, authFetch } from "../utils/auth.js";
 import { apiUrl } from "../utils/api.js";
 import { usePageTitle } from "../utils/usePageTitle";
 import { isInWatchlist, toggleWatchlistItem, WATCHLIST_EVENT } from "../utils/watchlist.js";
@@ -29,11 +29,16 @@ function ProductDetail() {
     const [quantity, setQuantity] = useState(1);
     const [addedToCart, setAddedToCart] = useState(false);
     const [addedToWatchlist, setAddedToWatchlist] = useState(() => isInWatchlist(id));
+    const [selectedVariationId, setSelectedVariationId] = useState(null);
+    const [reviewRating, setReviewRating] = useState(5);
+    const [reviewComment, setReviewComment] = useState("");
+    const [submittingReview, setSubmittingReview] = useState(false);
 
     if (id !== prevId) {
         setPrevId(id);
         setQuantity(1);
         setAddedToCart(false);
+        setSelectedVariationId(null);
         setAddedToWatchlist(isInWatchlist(id));
     }
 
@@ -46,6 +51,10 @@ function ProductDetail() {
     }, [id]);
 
     const { data: product, error, isLoading } = useSWR(apiUrl(`/api/products/${id}/`), fetcher);
+    const { data: reviews = [], mutate: mutateReviews } = useSWR(
+        apiUrl(`/api/products/${id}/reviews/`),
+        fetcher
+    );
 
     usePageTitle(
         product?.name || "Product Details",
@@ -114,6 +123,33 @@ function ProductDetail() {
 
     const handleDecrement = () => {
         if (quantity > 1) setQuantity((q) => q - 1);
+    };
+
+    const handleSubmitReview = async (e) => {
+        e.preventDefault();
+        if (!isAuthenticated()) {
+            showToast("Please sign in to submit a review.", "info");
+            navigate("/login");
+            return;
+        }
+        setSubmittingReview(true);
+        try {
+            const res = await authFetch(apiUrl(`/api/products/${id}/reviews/`), {
+                method: "POST",
+                body: JSON.stringify({ rating: Number(reviewRating), comment: reviewComment }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || "Failed to post review.");
+            }
+            showToast("Thank you for reviewing this product.", "success");
+            setReviewComment("");
+            await mutateReviews();
+        } catch (err) {
+            showToast(err.message || "Could not post review.", "error");
+        } finally {
+            setSubmittingReview(false);
+        }
     };
 
     if (isLoading) {
@@ -209,6 +245,45 @@ function ProductDetail() {
                     <p className="product-detail-description">
                         {product.description || "Thoughtfully crafted for everyday reliability, blending clean design with durable materials."}
                     </p>
+
+                    {product.video_url && (
+                        <div style={{ marginBottom: 14 }}>
+                            <a
+                                href={product.video_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn btn-secondary"
+                                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                            >
+                                <Video size={15} aria-hidden="true" />
+                                <span>Watch Product Video</span>
+                            </a>
+                        </div>
+                    )}
+
+                    {Array.isArray(product.variations) && product.variations.length > 0 && (
+                        <div style={{ marginBottom: 16 }}>
+                            <span className="spec-label" style={{ display: "block", marginBottom: 6 }}>
+                                Available Options / Variations
+                            </span>
+                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {product.variations.map((v) => {
+                                    const label = [v.size, v.color, v.material].filter(Boolean).join(" · ") || v.sku;
+                                    const active = selectedVariationId === v.id;
+                                    return (
+                                        <button
+                                            key={v.id}
+                                            type="button"
+                                            onClick={() => setSelectedVariationId(v.id)}
+                                            className={`btn btn-sm ${active ? "btn-primary" : "btn-secondary"}`}
+                                        >
+                                            {label} ({v.sku})
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="product-detail-specs">
                         <div className="spec-item">
@@ -325,6 +400,86 @@ function ProductDetail() {
                     </div>
                 </div>
             </div>
+
+            <section className="related-products-section" aria-labelledby="reviews-heading">
+                <h2 id="reviews-heading" className="related-title">
+                    Customer Reviews ({Array.isArray(reviews) ? reviews.length : 0})
+                </h2>
+
+                <form
+                    onSubmit={handleSubmitReview}
+                    style={{
+                        background: "var(--color-surface)",
+                        border: "1px solid var(--color-border)",
+                        borderRadius: "var(--radius-md)",
+                        padding: 16,
+                        marginBottom: 16,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                    }}
+                >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <label htmlFor="review-rating" className="field-label" style={{ margin: 0 }}>
+                            Your Rating
+                        </label>
+                        <select
+                            id="review-rating"
+                            className="field-input"
+                            style={{ width: "auto" }}
+                            value={reviewRating}
+                            onChange={(e) => setReviewRating(e.target.value)}
+                        >
+                            {[5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                    {n} Stars
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <textarea
+                        rows={2}
+                        className="field-input"
+                        placeholder="Share your experience with this product..."
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        required
+                    />
+                    <div>
+                        <button type="submit" className="btn btn-primary" disabled={submittingReview}>
+                            <Star size={15} aria-hidden="true" />
+                            <span>{submittingReview ? "Posting..." : "Post Review"}</span>
+                        </button>
+                    </div>
+                </form>
+
+                {Array.isArray(reviews) && reviews.length > 0 && (
+                    <div style={{ display: "grid", gap: 10 }}>
+                        {reviews.map((rev) => (
+                            <div
+                                key={rev.id}
+                                style={{
+                                    background: "var(--color-surface)",
+                                    border: "1px solid var(--color-border)",
+                                    borderRadius: "var(--radius-md)",
+                                    padding: 14,
+                                }}
+                            >
+                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                                    <strong>{rev.username}</strong>
+                                    <span>{rev.rating}/5 ★</span>
+                                </div>
+                                <p style={{ fontSize: 14, color: "var(--color-ink)" }}>{rev.comment}</p>
+                                {rev.admin_reply && (
+                                    <p style={{ fontSize: 13, color: "var(--color-primary)", marginTop: 6 }}>
+                                        Store reply: {rev.admin_reply}
+                                    </p>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
 
             {relatedProducts.length > 0 && (
                 <section className="related-products-section" aria-labelledby="related-heading">

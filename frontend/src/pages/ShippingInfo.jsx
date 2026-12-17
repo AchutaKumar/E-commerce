@@ -1,11 +1,16 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Package, Truck, Globe, MapPin, Check } from "lucide-react";
+import useSWR from "swr";
 import { usePageTitle } from "../utils/usePageTitle";
+import { apiUrl } from "../utils/api";
 import "../static/ShippingInfo.css";
+
+const fetcher = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const ShippingInfo = () => {
     const navigate = useNavigate();
+    const { data: storeConfig } = useSWR(apiUrl("/api/store-config/"), fetcher);
 
     usePageTitle(
         "Shipping & Delivery",
@@ -55,8 +60,12 @@ const ShippingInfo = () => {
                     <div className="shipping-tiers-grid">
                         <div className="shipping-tier-card">
                             <span className="tier-name">Standard Shipping</span>
-                            <strong className="tier-price">Free over $50</strong>
-                            <span className="tier-eta">5–7 business days</span>
+                            <strong className="tier-price">
+                                {storeConfig?.free_shipping_threshold
+                                    ? `Free over $${storeConfig.free_shipping_threshold}`
+                                    : "Free over $50"}
+                            </strong>
+                            <span className="tier-eta">Flat rate: ${storeConfig?.flat_shipping_rate || "5.99"}</span>
                         </div>
                         <div className="shipping-tier-card">
                             <span className="tier-name">Expedited Shipping</span>
@@ -64,13 +73,17 @@ const ShippingInfo = () => {
                             <span className="tier-eta">2–3 business days</span>
                         </div>
                         <div className="shipping-tier-card">
-                            <span className="tier-name">Next Day Delivery</span>
-                            <strong className="tier-price">$24.99</strong>
-                            <span className="tier-eta">1 business day</span>
+                            <span className="tier-name">Return Policy</span>
+                            <strong className="tier-price">30-Day Guarantee</strong>
+                            <span className="tier-eta">
+                                {storeConfig?.return_policy_content || "Easy refunds & restocking"}
+                            </span>
                         </div>
                     </div>
                     <p className="info-note">
-                        Note: Carrier transit times may occasionally vary due to severe weather or regional customs inspections.
+                        {storeConfig?.shipping_policy_content ||
+                            "Note: Carrier transit times may occasionally vary due to severe weather or regional customs inspections."}
+                        {storeConfig?.regional_shipping_rules ? ` · ${storeConfig.regional_shipping_rules}` : ""}
                     </p>
                 </section>
 

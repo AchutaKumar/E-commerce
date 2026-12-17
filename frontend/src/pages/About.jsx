@@ -1,11 +1,39 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Gem, Rocket, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Gem, Rocket, ShieldCheck, MessageSquare } from "lucide-react";
+import useSWR from "swr";
 import { usePageTitle } from "../utils/usePageTitle";
+import { apiUrl } from "../utils/api";
+import { useToast } from "../context/ToastContext";
 import "../static/About.css";
+
+const fetcher = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const About = () => {
     const navigate = useNavigate();
+    const { showToast } = useToast();
+    const { data: storeConfig } = useSWR(apiUrl("/api/store-config/"), fetcher);
+    const [inquiryForm, setInquiryForm] = useState({ name: "", email: "", subject: "", message: "" });
+    const [submitting, setSubmitting] = useState(false);
+
+    const handleInquirySubmit = async (e) => {
+        e.preventDefault();
+        setSubmitting(true);
+        try {
+            const res = await fetch(apiUrl("/api/support-inquiries/"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(inquiryForm),
+            });
+            if (!res.ok) throw new Error("Unable to send support message.");
+            showToast("Inquiry submitted. Our support team will reply soon.", "success");
+            setInquiryForm({ name: "", email: "", subject: "", message: "" });
+        } catch (err) {
+            showToast(err.message || "Submission failed.", "error");
+        } finally {
+            setSubmitting(false);
+        }
+    };
 
     usePageTitle(
         "About LoyalKart",
@@ -40,7 +68,8 @@ const About = () => {
                     <div className="about-text">
                         <h2>Our Story</h2>
                         <p>
-                            Founded with a focus on lasting quality, LoyalKart began as a simple idea: create a curated marketplace where thoughtful design meets everyday value. Online shopping often feels noisy and impersonal, so we set out to build a storefront with the calm clarity of a neighborhood boutique.
+                            {storeConfig?.about_us_content ||
+                                "Founded with a focus on lasting quality, LoyalKart began as a simple idea: create a curated marketplace where thoughtful design meets everyday value. Online shopping often feels noisy and impersonal, so we set out to build a storefront with the calm clarity of a neighborhood boutique."}
                         </p>
                         <p>
                             Today, we serve customers worldwide across electronics, apparel, and daily essentials. Every item added to our catalog is evaluated for reliability, utility, and finish before it reaches your door.
@@ -124,6 +153,58 @@ const About = () => {
                             <p>Your account and payment preferences are protected with encrypted connections and flexible payment options.</p>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <section className="about-container" style={{ marginTop: 28, marginBottom: 40 }}>
+                <div style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)", borderRadius: 16, padding: 24 }}>
+                    <h2 style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                        <MessageSquare size={18} aria-hidden="true" /> Contact Customer Support
+                    </h2>
+                    <p style={{ color: "var(--color-muted)", fontSize: 14, marginBottom: 14 }}>
+                        Have a question about an order, product variation, or return? Send a ticket directly to our support team.
+                    </p>
+                    <form onSubmit={handleInquirySubmit} style={{ display: "grid", gap: 12 }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+                            <input
+                                type="text"
+                                className="field-input"
+                                placeholder="Your name *"
+                                value={inquiryForm.name}
+                                onChange={(e) => setInquiryForm({ ...inquiryForm, name: e.target.value })}
+                                required
+                            />
+                            <input
+                                type="email"
+                                className="field-input"
+                                placeholder="Your email *"
+                                value={inquiryForm.email}
+                                onChange={(e) => setInquiryForm({ ...inquiryForm, email: e.target.value })}
+                                required
+                            />
+                        </div>
+                        <input
+                            type="text"
+                            className="field-input"
+                            placeholder="Subject *"
+                            value={inquiryForm.subject}
+                            onChange={(e) => setInquiryForm({ ...inquiryForm, subject: e.target.value })}
+                            required
+                        />
+                        <textarea
+                            rows={3}
+                            className="field-input"
+                            placeholder="How can we help? *"
+                            value={inquiryForm.message}
+                            onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
+                            required
+                        />
+                        <div>
+                            <button type="submit" className="btn btn-primary" disabled={submitting}>
+                                {submitting ? "Sending..." : "Submit Support Ticket"}
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </section>
         </div>
