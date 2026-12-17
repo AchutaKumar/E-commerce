@@ -39,6 +39,8 @@ from .serializers import (
     CategorySerializer,
     CheckoutSerializer,
     DeliveryAddressSerializer,
+    EmailOTPConfirmSerializer,
+    EmailOTPResendSerializer,
     EmailVerificationConfirmSerializer,
     MyTokenObtainPairSerializer,
     OrderNotificationSerializer,
@@ -60,8 +62,10 @@ from .serializers import (
 from .admin_views import require_admin_perm
 from .services import (
     can_send_email,
+    clear_email_verification_otp,
     ensure_order_tracking,
     get_last_email_error,
+    get_otp_resend_wait_seconds,
     send_password_reset_email,
     send_verification_email,
     update_order_status,
@@ -534,12 +538,16 @@ def register_view(req):
         return Response(
             {
                 'message': (
-                    'Account created! Check your email for the verification link to activate login.'
-                    if requires_verification
-                    else 'User created successfully'
+                    f'Account created! Enter the 6-digit verification OTP sent to {user.email}.'
+                    if sent
+                    else 'Account created! Verify your email address to activate full security.'
                 ),
                 'user': UserSerializer(user).data,
+                'email': user.email,
                 'email_verification_sent': sent,
+                'otp_sent': sent,
+                'otp_expires_minutes': 10,
+                'email_error': '' if sent else get_last_email_error(),
                 'requires_email_verification': requires_verification,
             },
             status=status.HTTP_201_CREATED,
@@ -564,6 +572,7 @@ def verify_email_confirm(req):
         if not profile.email_verified:
             profile.email_verified = True
             profile.save(update_fields=['email_verified'])
+        clear_email_verification_otp(profile)
 
     try:
         auth_payload = build_auth_response_for_user(user)
@@ -573,6 +582,82 @@ def verify_email_confirm(req):
     return Response({
         'message': 'Email verified successfully. You are now signed in.',
         **auth_payload,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_email_otp_confirm(req):
+    serializer = EmailOTPConfirmSerializer(data=req.data)
+    if not serializer.is_valid():
+        return _serializer_error_response(serializer)
+
+    user = serializer.validated_data['user']
+    try:
+        auth_payload = build_auth_response_for_user(user)
+    except AuthenticationFailed as err:
+        return Response({'error': str(err)}, status=status.HTTP_403_FORBIDDEN)
+
+    return Response({
+        'message': 'Email verified via OTP. You are now signed in.',
+        **auth_payload,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_email_otp_resend(req):
+    serializer = EmailOTPResendSerializer(data=req.data)
+    if not serializer.is_valid():
+        return _serializer_error_response(serializer)
+
+    email = serializer.validated_data['email']
+    user = User.objects.select_related('userprofile').filter(email__iexact=email).first()
+    if user is None:
+        return Response(
+            {'error': 'No account found with this email address.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    if profile.email_verified:
+        return Response(
+            {'error': 'Your email address is already verified. Please sign in.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    wait_seconds = get_otp_resend_wait_seconds(user)
+    if wait_seconds > 0:
+        return Response(
+            {
+                'error': f'Please wait {wait_seconds}s before requesting a new OTP.',
+                'retry_after': wait_seconds,
+            },
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    if not can_send_email():
+        return Response(
+            {'error': 'Email delivery is not configured on the server yet.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    sent = send_verification_email(user, req)
+    if not sent:
+        err_hint = get_last_email_error()
+        return Response(
+            {
+                'error': (
+                    f'Could not send OTP right now ({err_hint}).'
+                    if err_hint
+                    else 'Could not send OTP right now. Please try again later.'
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return Response({
+        'message': f'A new 6-digit verification OTP has been sent to {user.email}.',
+        'otp_expires_minutes': 10,
     })
 
 

@@ -1,8 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Eye, EyeOff, AlertCircle, CheckCircle2, Circle, ShieldCheck } from "lucide-react";
+import {
+    Eye,
+    EyeOff,
+    AlertCircle,
+    CheckCircle2,
+    Circle,
+    ShieldCheck,
+    MailCheck,
+    RefreshCw,
+} from "lucide-react";
 import { apiUrl } from "../utils/api";
+import { getPostLoginRoute, saveToken } from "../utils/auth";
 import { evaluatePasswordStrength } from "../utils/passwordStrength";
+import { useNotifications } from "../context/NotificationContext";
 import { useToast } from "../context/ToastContext";
 import { usePageTitle } from "../utils/usePageTitle";
 import "../static/Login.css";
@@ -17,6 +28,12 @@ const SignupPage = () => {
         is_seller: false,
         store_name: "",
     });
+    const [step, setStep] = useState("form"); // 'form' | 'verify-otp'
+    const [pendingEmail, setPendingEmail] = useState("");
+    const [otp, setOtp] = useState("");
+    const [verifyingOtp, setVerifyingOtp] = useState(false);
+    const [resendingOtp, setResendingOtp] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
     const [msg, setMsg] = useState("");
     const [isSuccess, setIsSuccess] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -24,8 +41,17 @@ const SignupPage = () => {
     const [showPassword2, setShowPassword2] = useState(false);
     const navigate = useNavigate();
     const { showToast } = useToast();
+    const { refreshNotifications } = useNotifications();
 
-    usePageTitle("Create Account");
+    usePageTitle(step === "verify-otp" ? "Verify Email OTP" : "Create Account");
+
+    useEffect(() => {
+        if (resendCooldown <= 0) return undefined;
+        const timer = setInterval(() => {
+            setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [resendCooldown]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -68,6 +94,7 @@ const SignupPage = () => {
 
         setLoading(true);
         try {
+            const normalizedEmail = form.email.trim().toLowerCase();
             const res = await fetch(apiUrl("/api/register/"), {
                 method: "POST",
                 headers: {
@@ -76,24 +103,29 @@ const SignupPage = () => {
                 body: JSON.stringify({
                     ...form,
                     username: form.username.trim(),
-                    email: form.email.trim().toLowerCase(),
+                    email: normalizedEmail,
                     phone_number: form.phone_number.trim(),
                 })
             });
             const data = await res.json();
             if (res.ok) {
-                setIsSuccess(true);
-                const createdMessage = data.requires_email_verification
-                    ? "Account created! Check your email for the verification link before signing in."
-                    : data.email_verification_sent
-                        ? "Account created! Verification link sent to your email. Redirecting to sign in…"
-                        : "Account created! Redirecting to sign in…";
-                setMsg(createdMessage);
-                showToast("Account created! Please check your email.", "success");
-                if (!data.requires_email_verification) {
-                    setTimeout(() => {
-                        navigate("/login");
-                    }, 1500);
+                setLoading(false);
+                setPendingEmail(data.email || normalizedEmail);
+                setOtp("");
+                setStep("verify-otp");
+                if (data.email_verification_sent === false) {
+                    setIsSuccess(false);
+                    setMsg(
+                        data.email_error
+                            ? `Account created, but we could not send the OTP (${data.email_error}). Tap Resend OTP to try again.`
+                            : "Account created, but OTP email delivery is currently unavailable. Tap Resend OTP to try again."
+                    );
+                    showToast("Account created — tap Resend OTP if you didn't receive a code.", "info");
+                } else {
+                    setIsSuccess(true);
+                    setResendCooldown(25);
+                    setMsg(`We sent a 6-digit verification OTP to ${data.email || normalizedEmail}. Enter it below to verify and activate your account.`);
+                    showToast("6-digit verification OTP sent to your email.", "success");
                 }
             } else {
                 const errVal =
@@ -114,6 +146,78 @@ const SignupPage = () => {
         }
     };
 
+    const handleOtpVerifySubmit = async (e) => {
+        e.preventDefault();
+        if (verifyingOtp) return;
+        const cleanOtp = otp.replace(/\D/g, "");
+        if (cleanOtp.length !== 6) {
+            setIsSuccess(false);
+            setMsg("Please enter the complete 6-digit verification OTP.");
+            return;
+        }
+
+        setVerifyingOtp(true);
+        setMsg("");
+        try {
+            const res = await fetch(apiUrl("/api/verify-email/otp/confirm/"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: pendingEmail, otp: cleanOtp }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setIsSuccess(true);
+                setMsg(data.message || "Email verified! Signing you in…");
+                if (data.access) {
+                    saveToken(data);
+                    refreshNotifications({ announceNew: false });
+                }
+                showToast("Email verified! Welcome to LoyalKart.", "success");
+                const target = getPostLoginRoute(data);
+                navigate(target, { replace: true });
+            } else {
+                setIsSuccess(false);
+                setMsg(data.error || "Invalid or expired OTP code. Please try again.");
+                setVerifyingOtp(false);
+            }
+        } catch {
+            setIsSuccess(false);
+            setMsg("Unable to reach the server. Please try again.");
+            setVerifyingOtp(false);
+        }
+    };
+
+    const handleResendOtp = async () => {
+        if (resendingOtp || resendCooldown > 0 || !pendingEmail) return;
+        setResendingOtp(true);
+        setMsg("");
+        try {
+            const res = await fetch(apiUrl("/api/verify-email/otp/resend/"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: pendingEmail }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setIsSuccess(true);
+                setResendCooldown(25);
+                setMsg(data.message || `A new 6-digit OTP has been sent to ${pendingEmail}.`);
+                showToast("Verification OTP resent.", "success");
+            } else {
+                setIsSuccess(false);
+                if (data.retry_after) {
+                    setResendCooldown(Number(data.retry_after));
+                }
+                setMsg(data.error || "Could not resend OTP right now.");
+            }
+        } catch {
+            setIsSuccess(false);
+            setMsg("Unable to reach the server right now.");
+        } finally {
+            setResendingOtp(false);
+        }
+    };
+
     return (
         <div className="login-page-wrap">
             <div className="login-image-side">
@@ -126,12 +230,95 @@ const SignupPage = () => {
 
             <div className="login-form-side">
                 <div className="login-form-container">
-                    <div className="login-header">
-                        <h2>Create Account</h2>
-                        <p>Fill in your details below to get started.</p>
-                    </div>
+                    {step === "verify-otp" ? (
+                        <>
+                            <div className="login-header">
+                                <h2>Verify Your Email</h2>
+                                <p>
+                                    Enter the 6-digit OTP code sent to <strong>{pendingEmail}</strong>.
+                                </p>
+                            </div>
 
-                    <form onSubmit={handleSubmit} className="login-form">
+                            <form onSubmit={handleOtpVerifySubmit} className="login-form otp-verify-form">
+                                <div className="otp-email-pill">
+                                    <MailCheck size={16} aria-hidden="true" />
+                                    <span>{pendingEmail}</span>
+                                </div>
+
+                                <div className="field-group">
+                                    <label htmlFor="signup-otp-code" className="field-label">
+                                        6-Digit Verification OTP
+                                    </label>
+                                    <input
+                                        id="signup-otp-code"
+                                        type="text"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        placeholder="000000"
+                                        maxLength={6}
+                                        value={otp}
+                                        onChange={(e) =>
+                                            setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                                        }
+                                        required
+                                        className="field-input otp-code-input"
+                                    />
+                                    <span className="field-hint">
+                                        Check your inbox (and spam folder). Code is valid for 10 minutes.
+                                    </span>
+                                </div>
+
+                                {msg && (
+                                    <div className={`status-banner ${isSuccess ? "success" : "error"}`} role="status">
+                                        {isSuccess ? (
+                                            <CheckCircle2 size={16} aria-hidden="true" />
+                                        ) : (
+                                            <AlertCircle size={16} aria-hidden="true" />
+                                        )}
+                                        <span>{msg}</span>
+                                    </div>
+                                )}
+
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary btn-lg btn-full"
+                                    disabled={verifyingOtp || otp.length !== 6}
+                                >
+                                    {verifyingOtp ? "Verifying OTP…" : "Verify Email & Continue"}
+                                </button>
+
+                                <div className="otp-resend-row">
+                                    <span>Didn&apos;t receive the code?</span>
+                                    <button
+                                        type="button"
+                                        className="otp-resend-btn"
+                                        onClick={handleResendOtp}
+                                        disabled={resendingOtp || resendCooldown > 0}
+                                    >
+                                        <RefreshCw size={13} aria-hidden="true" />
+                                        <span>
+                                            {resendingOtp
+                                                ? "Sending…"
+                                                : resendCooldown > 0
+                                                    ? `Resend OTP in ${resendCooldown}s`
+                                                    : "Resend OTP"}
+                                        </span>
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div className="login-footer-link">
+                                Already verified? <Link to="/login">Sign in</Link>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="login-header">
+                                <h2>Create Account</h2>
+                                <p>Fill in your details below to get started.</p>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="login-form">
                         <div className="field-group">
                             <span className="field-label">Account Type</span>
                             <div className="role-toggle-grid" role="radiogroup" aria-label="Account role">
@@ -324,7 +511,7 @@ const SignupPage = () => {
                             </div>
                         )}
 
-                        <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={loading || isSuccess}>
+                        <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={loading}>
                             {loading ? "Creating account…" : "Create Account"}
                         </button>
                     </form>
@@ -332,6 +519,8 @@ const SignupPage = () => {
                     <div className="login-footer-link">
                         Already have an account? <Link to="/login">Sign in</Link>
                     </div>
+                        </>
+                    )}
                 </div>
             </div>
         </div>

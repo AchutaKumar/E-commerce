@@ -1,20 +1,32 @@
 import json
 import logging
+import secrets
 import threading
+from datetime import timedelta
 from email.utils import parseaddr
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.html import escape
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .models import Order, OrderNotification, OrderStatusHistory, Product, SellerNotification
+from .models import (
+    Order,
+    OrderNotification,
+    OrderStatusHistory,
+    Product,
+    SellerNotification,
+    UserProfile,
+)
 
 logger = logging.getLogger(__name__)
 _email_error_tls = threading.local()
@@ -296,10 +308,88 @@ def decode_uid_to_user(uidb64):
         return None
 
 
+OTP_EXPIRY_MINUTES = 10
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_COOLDOWN_SECONDS = 25
+
+
+def issue_email_verification_otp(user):
+    """Generate, hash, and persist a 6-digit email verification OTP for user."""
+    otp = f'{secrets.randbelow(1000000):06d}'
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    profile.email_otp_hash = make_password(otp)
+    profile.email_otp_expires_at = timezone.now() + timedelta(minutes=OTP_EXPIRY_MINUTES)
+    profile.email_otp_attempts = 0
+    profile.save(update_fields=['email_otp_hash', 'email_otp_expires_at', 'email_otp_attempts'])
+    return otp
+
+
+def clear_email_verification_otp(profile):
+    """Clear stored OTP credentials once consumed, expired, or verified via link."""
+    if not profile:
+        return
+    if profile.email_otp_hash or profile.email_otp_expires_at is not None or profile.email_otp_attempts:
+        profile.email_otp_hash = ''
+        profile.email_otp_expires_at = None
+        profile.email_otp_attempts = 0
+        profile.save(update_fields=['email_otp_hash', 'email_otp_expires_at', 'email_otp_attempts'])
+
+
+def get_otp_resend_wait_seconds(user):
+    profile = getattr(user, 'userprofile', None)
+    if not profile or not profile.email_otp_expires_at:
+        return 0
+    issued_at = profile.email_otp_expires_at - timedelta(minutes=OTP_EXPIRY_MINUTES)
+    elapsed = (timezone.now() - issued_at).total_seconds()
+    remaining = int(OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+    return max(0, remaining)
+
+
+def verify_email_otp_code(user, code):
+    """Validate 6-digit OTP and mark email verified inside an atomic transaction."""
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    if profile.email_verified:
+        return False, 'Your email address is already verified. Please sign in.'
+
+    if not profile.email_otp_hash or not profile.email_otp_expires_at:
+        return False, 'No active verification OTP found. Please click Resend OTP.'
+
+    if timezone.now() > profile.email_otp_expires_at:
+        clear_email_verification_otp(profile)
+        return False, 'Verification OTP has expired. Please request a new OTP.'
+
+    if profile.email_otp_attempts >= OTP_MAX_ATTEMPTS:
+        clear_email_verification_otp(profile)
+        return False, 'Too many failed OTP attempts. Please request a new OTP.'
+
+    if not check_password((code or '').strip(), profile.email_otp_hash):
+        attempts = profile.email_otp_attempts + 1
+        if attempts >= OTP_MAX_ATTEMPTS:
+            clear_email_verification_otp(profile)
+            return False, 'Too many failed OTP attempts. Please request a new OTP.'
+        profile.email_otp_attempts = attempts
+        profile.save(update_fields=['email_otp_attempts'])
+        remaining = OTP_MAX_ATTEMPTS - attempts
+        return False, f'Invalid OTP code. {remaining} attempt{"s" if remaining != 1 else ""} remaining.'
+
+    with transaction.atomic():
+        if not user.is_active:
+            user.is_active = True
+            user.save(update_fields=['is_active'])
+        profile.email_verified = True
+        profile.email_otp_hash = ''
+        profile.email_otp_expires_at = None
+        profile.email_otp_attempts = 0
+        profile.save(update_fields=['email_verified', 'email_otp_hash', 'email_otp_expires_at', 'email_otp_attempts'])
+
+    return True, ''
+
+
 def send_verification_email(user, request=None):
     if not user.email or not can_send_email():
         return False
 
+    otp = issue_email_verification_otp(user)
     origin = resolve_frontend_origin(request)
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = email_verification_token.make_token(user)
@@ -307,19 +397,25 @@ def send_verification_email(user, request=None):
 
     safe_user = escape(user.username)
     safe_url = escape(verify_url)
-    subject = 'Verify your LoyalKart email address'
+    subject = f'Your LoyalKart Verification OTP: {otp}'
     plain_body = (
         f'Hi {user.username},\n\n'
-        f'Thank you for registering with LoyalKart. Please verify your email address by opening the link below:\n\n'
+        f'Your LoyalKart email verification OTP is: {otp}\n'
+        f'This code expires in {OTP_EXPIRY_MINUTES} minutes. Enter it on the signup page to verify your email.\n\n'
+        f'Alternatively, you can confirm via this link:\n'
         f'{verify_url}\n\n'
         f'If you did not create this account, you can safely ignore this message.\n'
     )
     html_body = (
-        f'<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">'
-        f'<h2 style="margin:0 0 12px;color:#0f172a;">Verify your LoyalKart account</h2>'
-        f'<p style="margin:0 0 16px;color:#475569;line-height:1.5;">Hi {safe_user}, confirm your email address to secure your LoyalKart account.</p>'
-        f'<p style="margin:24px 0;"><a href="{safe_url}" style="display:inline-block;padding:12px 22px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Verify Email Address</a></p>'
-        f'<p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or copy and paste this link: {safe_url}</p>'
+        f'<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#191b1a;">'
+        f'<h2 style="margin:0 0 12px;color:#191b1a;">Verify your LoyalKart email</h2>'
+        f'<p style="margin:0 0 16px;color:#555954;line-height:1.5;">Hi {safe_user}, enter this 6-digit verification code on the signup page to activate your account:</p>'
+        f'<div style="margin:20px 0;padding:16px;background:#edf3ef;border:1px solid #c5d6cc;border-radius:10px;text-align:center;">'
+        f'<span style="font-family:monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#1f3d30;">{otp}</span>'
+        f'</div>'
+        f'<p style="margin:0 0 18px;font-size:13px;color:#555954;">This code expires in {OTP_EXPIRY_MINUTES} minutes.</p>'
+        f'<p style="margin:0 0 16px;"><a href="{safe_url}" style="display:inline-block;padding:11px 20px;background:#1f3d30;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Or Verify via Link</a></p>'
+        f'<p style="margin:0;font-size:12px;color:#767972;word-break:break-all;">Verification link: {safe_url}</p>'
         f'</div>'
     )
 

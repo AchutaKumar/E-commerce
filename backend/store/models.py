@@ -73,6 +73,9 @@ class UserProfile(models.Model):
     is_seller = models.BooleanField(default=False, db_default=False)
     store_name = models.CharField(max_length=120, blank=True, default='', db_default='')
     email_verified = models.BooleanField(default=False, db_default=False)
+    email_otp_hash = models.CharField(max_length=128, blank=True, default='', db_default='')
+    email_otp_expires_at = models.DateTimeField(null=True, blank=True)
+    email_otp_attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
     customer_tier = models.CharField(
         max_length=20,
         choices=TIER_CHOICES,

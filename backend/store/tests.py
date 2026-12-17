@@ -1235,3 +1235,82 @@ class StoreAPITests(TestCase):
 		self.assertEqual(len(del_res.data['addresses']), 1)
 		self.assertEqual(del_res.data['addresses'][0]['id'], home_id)
 		self.assertTrue(del_res.data['addresses'][0]['is_default'])
+
+	def test_signup_otp_verification_resends_limits_and_autologin(self):
+		mail.outbox.clear()
+		reg = APIClient().post(
+			'/api/register/',
+			{
+				'username': 'otp-shopper',
+				'email': 'OtpShopper@Example.com',
+				'password': 'Vault-Key-9942!',
+				'password2': 'Vault-Key-9942!',
+			},
+			format='json',
+		)
+		self.assertEqual(reg.status_code, 201)
+		self.assertTrue(reg.data['otp_sent'])
+		self.assertEqual(reg.data['email'], 'otpshopper@example.com')
+		self.assertEqual(len(mail.outbox), 1)
+
+		otp_match = re.search(r'verification OTP is:\s*(\d{6})', mail.outbox[0].body)
+		self.assertIsNotNone(otp_match)
+		otp_code = otp_match.group(1)
+
+		# Wrong OTP is rejected and decrements remaining attempts
+		bad_otp = '000000' if otp_code != '000000' else '111111'
+		wrong = APIClient().post(
+			'/api/verify-email/otp/confirm/',
+			{'email': 'otpshopper@example.com', 'otp': bad_otp},
+			format='json',
+		)
+		self.assertEqual(wrong.status_code, 400)
+		self.assertIn('4 attempts remaining', wrong.data['error'])
+
+		# Resend cooldown blocks immediate resend spam
+		cooldown_res = APIClient().post(
+			'/api/verify-email/otp/resend/',
+			{'email': 'otpshopper@example.com'},
+			format='json',
+		)
+		self.assertEqual(cooldown_res.status_code, 429)
+
+		# Backdate expiry timestamp to simulate cooldown elapsed & resend fresh OTP
+		from datetime import timedelta
+		from django.utils import timezone
+		user = User.objects.get(username='otp-shopper')
+		user.userprofile.email_otp_expires_at = timezone.now() + timedelta(minutes=8)
+		user.userprofile.save(update_fields=['email_otp_expires_at'])
+
+		mail.outbox.clear()
+		resend_res = APIClient().post(
+			'/api/verify-email/otp/resend/',
+			{'email': 'OTPSHOPPER@example.com'},
+			format='json',
+		)
+		self.assertEqual(resend_res.status_code, 200)
+		self.assertEqual(len(mail.outbox), 1)
+		new_otp = re.search(r'verification OTP is:\s*(\d{6})', mail.outbox[0].body).group(1)
+
+		# Confirming valid OTP verifies account and returns auto-login JWT tokens
+		confirm = APIClient().post(
+			'/api/verify-email/otp/confirm/',
+			{'email': 'otpshopper@example.com', 'otp': new_otp},
+			format='json',
+		)
+		self.assertEqual(confirm.status_code, 200)
+		self.assertTrue(confirm.data['email_verified'])
+		self.assertIn('access', confirm.data)
+		self.assertIn('refresh', confirm.data)
+
+		user.userprofile.refresh_from_db()
+		self.assertTrue(user.userprofile.email_verified)
+		self.assertEqual(user.userprofile.email_otp_hash, '')
+
+		# Re-using OTP or already verified account rejects cleanly
+		reuse = APIClient().post(
+			'/api/verify-email/otp/confirm/',
+			{'email': 'otpshopper@example.com', 'otp': new_otp},
+			format='json',
+		)
+		self.assertEqual(reuse.status_code, 400)

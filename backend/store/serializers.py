@@ -33,7 +33,7 @@ from .models import (
     SupportInquiry,
     UserProfile,
 )
-from .services import decode_uid_to_user, email_verification_token
+from .services import decode_uid_to_user, email_verification_token, verify_email_otp_code
 
 
 def _validate_phone_value(value):
@@ -849,3 +849,33 @@ class EmailVerificationConfirmSerializer(serializers.Serializer):
             raise serializers.ValidationError({'token': 'This verification link is invalid or has expired.'})
         data['user'] = user
         return data
+
+
+class EmailOTPConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.RegexField(
+        regex=r'^\d{6}$',
+        error_messages={'invalid': 'Enter a valid 6-digit numeric OTP code.'},
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate(self, data):
+        user = User.objects.select_related('userprofile').filter(email__iexact=data['email']).first()
+        if user is None:
+            raise serializers.ValidationError({'email': 'No account found with this email address.'})
+
+        ok, err_msg = verify_email_otp_code(user, data['otp'])
+        if not ok:
+            raise serializers.ValidationError({'otp': err_msg})
+
+        data['user'] = user
+        return data
+
+
+class EmailOTPResendSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()

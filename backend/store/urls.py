@@ -7,6 +7,8 @@ from rest_framework_simplejwt.views import (
 urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('verify-email/confirm/', views.verify_email_confirm, name='verify_email_confirm'),
+    path('verify-email/otp/confirm/', views.verify_email_otp_confirm, name='verify_email_otp_confirm'),
+    path('verify-email/otp/resend/', views.verify_email_otp_resend, name='verify_email_otp_resend'),
     path('verify-email/resend/', views.resend_verification_email, name='resend_verification_email'),
     path('password-reset/', views.password_reset_request, name='password_reset_request'),
     path('password-reset/confirm/', views.password_reset_confirm, name='password_reset_confirm'),
