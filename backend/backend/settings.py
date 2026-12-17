@@ -227,13 +227,15 @@ CORS_ALLOWED_ORIGINS = list(dict.fromkeys(configured_cors_origins))
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-# Email & Password Reset / Verification (supports third-party SMTP or Brevo/Resend HTTP APIs)
-EMAIL_HOST = os.getenv('EMAIL_HOST', '').strip()
+# Email & Password Reset / Verification (Brevo SMTP / Brevo HTTPS API / generic SMTP)
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_HOST = os.getenv('EMAIL_HOST', '').strip() or (
+    'smtp-relay.brevo.com' if EMAIL_HOST_USER.lower().endswith('@smtp-brevo.com') else ''
+)
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_SSL = _env_bool('EMAIL_USE_SSL', EMAIL_PORT == 465)
 EMAIL_USE_TLS = False if EMAIL_USE_SSL else _env_bool('EMAIL_USE_TLS', True)
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 BREVO_API_KEY = os.getenv('BREVO_API_KEY', '').strip()
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
 DEFAULT_FROM_EMAIL = os.getenv(

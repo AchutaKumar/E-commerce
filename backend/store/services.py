@@ -1,7 +1,7 @@
 import json
 import logging
 from email.utils import parseaddr
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -191,7 +191,7 @@ def _send_via_resend(api_key, from_email, recipient_list, subject, plain_body, h
 
 
 def dispatch_email(subject, plain_body, recipient_list, html_body=''):
-    """Send transactional email via SMTP (or Brevo/Resend HTTPS API when configured)."""
+    """Send transactional email via SMTP, Brevo/Resend HTTPS API, or DEBUG console fallback."""
     if not recipient_list or not can_send_email():
         return False
 
@@ -200,7 +200,7 @@ def dispatch_email(subject, plain_body, recipient_list, html_body=''):
     brevo_key = getattr(settings, 'BREVO_API_KEY', '')
     resend_key = getattr(settings, 'RESEND_API_KEY', '')
 
-    if email_host or getattr(settings, 'DEBUG', False):
+    if email_host:
         try:
             send_mail(
                 subject=subject,
@@ -221,8 +221,27 @@ def dispatch_email(subject, plain_body, recipient_list, html_body=''):
             return _send_via_brevo(brevo_key, from_email, recipient_list, subject, plain_body, html_body)
         if resend_key:
             return _send_via_resend(resend_key, from_email, recipient_list, subject, plain_body, html_body)
+    except HTTPError as err:
+        err_body = err.read().decode('utf-8', errors='replace')
+        logger.error('Email API HTTP %s for %s: %s', err.code, recipient_list, err_body)
+        return False
     except (URLError, OSError, ValueError):
         logger.exception('HTTP email API dispatch failed for %s', recipient_list)
+        return False
+
+    if getattr(settings, 'DEBUG', False):
+        try:
+            send_mail(
+                subject=subject,
+                message=plain_body,
+                from_email=from_email,
+                recipient_list=recipient_list,
+                html_message=html_body or None,
+                fail_silently=False,
+            )
+            return True
+        except Exception:
+            logger.exception('Console email fallback failed for %s', recipient_list)
     return False
 
 

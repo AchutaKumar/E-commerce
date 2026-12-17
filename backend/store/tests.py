@@ -974,3 +974,25 @@ class StoreAPITests(TestCase):
 
 		self.assertEqual(res.status_code, 200)
 		self.assertTrue(mock_open.called)
+
+	@override_settings(
+		DEBUG=True,
+		EMAIL_HOST='',
+		BREVO_API_KEY='xkeysib-local-debug-key',
+		RESEND_API_KEY='',
+		DEFAULT_FROM_EMAIL='LoyalKart <noreply@example.com>',
+	)
+	def test_brevo_api_used_before_console_backend_in_debug(self):
+		from unittest.mock import MagicMock, patch
+
+		self.user.email = 'local-brevo@example.com'
+		self.user.save(update_fields=['email'])
+		mock_resp = MagicMock()
+		mock_resp.status = 201
+		mock_resp.__enter__.return_value = mock_resp
+
+		with patch('store.services.urlopen', return_value=mock_resp) as mock_open:
+			res = self.client.post('/api/verify-email/resend/')
+
+		self.assertEqual(res.status_code, 200)
+		self.assertTrue(mock_open.called)
