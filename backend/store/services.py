@@ -1,5 +1,6 @@
 import json
 import logging
+import threading
 from email.utils import parseaddr
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -16,6 +17,15 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from .models import Order, OrderNotification, OrderStatusHistory, Product, SellerNotification
 
 logger = logging.getLogger(__name__)
+_email_error_tls = threading.local()
+
+
+def _set_last_email_error(msg=''):
+    _email_error_tls.message = msg
+
+
+def get_last_email_error():
+    return getattr(_email_error_tls, 'message', '')
 
 DEFAULT_STATUS_MESSAGES = {
     Order.STATUS_PENDING: 'Your order has been received and confirmed.',
@@ -162,6 +172,7 @@ def _send_via_brevo(api_key, from_email, recipient_list, subject, plain_body, ht
             'accept': 'application/json',
             'api-key': clean_key,
             'content-type': 'application/json',
+            'User-Agent': 'LoyalKart/1.0',
         },
         method='POST',
     )
@@ -171,8 +182,10 @@ def _send_via_brevo(api_key, from_email, recipient_list, subject, plain_body, ht
 
 
 def _send_via_resend(api_key, from_email, recipient_list, subject, plain_body, html_body=''):
+    clean_key = (api_key or '').strip().strip('"').strip("'")
+    clean_from = (from_email or '').strip().strip('"').strip("'")
     payload = {
-        'from': from_email,
+        'from': clean_from,
         'to': list(recipient_list),
         'subject': subject,
         'text': plain_body,
@@ -182,8 +195,9 @@ def _send_via_resend(api_key, from_email, recipient_list, subject, plain_body, h
         'https://api.resend.com/emails',
         data=json.dumps(payload).encode('utf-8'),
         headers={
-            'Authorization': f'Bearer {api_key}',
+            'Authorization': f'Bearer {clean_key}',
             'Content-Type': 'application/json',
+            'User-Agent': 'LoyalKart/1.0',
         },
         method='POST',
     )
@@ -194,7 +208,9 @@ def _send_via_resend(api_key, from_email, recipient_list, subject, plain_body, h
 
 def dispatch_email(subject, plain_body, recipient_list, html_body=''):
     """Send transactional email via SMTP, Brevo/Resend HTTPS API, or DEBUG console fallback."""
+    _set_last_email_error('')
     if not recipient_list or not can_send_email():
+        _set_last_email_error('Email service not configured')
         return False
 
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'LoyalKart <noreply@loyalkart.com>')
@@ -213,8 +229,9 @@ def dispatch_email(subject, plain_body, recipient_list, html_body=''):
                 fail_silently=False,
             )
             return True
-        except Exception:
+        except Exception as exc:
             logger.exception('SMTP dispatch failed for %s', recipient_list)
+            _set_last_email_error(f'SMTP error: {type(exc).__name__}')
             if not brevo_key and not resend_key:
                 return False
 
@@ -226,9 +243,17 @@ def dispatch_email(subject, plain_body, recipient_list, html_body=''):
     except HTTPError as err:
         err_body = err.read().decode('utf-8', errors='replace')
         logger.error('Email API HTTP %s for %s: %s', err.code, recipient_list, err_body)
+        detail = ''
+        try:
+            parsed = json.loads(err_body)
+            detail = parsed.get('message') or parsed.get('code') or ''
+        except ValueError:
+            detail = err.reason or ''
+        _set_last_email_error(f'Provider HTTP {err.code}: {detail}'.strip(': '))
         return False
-    except (URLError, OSError, ValueError):
+    except (URLError, OSError, ValueError) as exc:
         logger.exception('HTTP email API dispatch failed for %s', recipient_list)
+        _set_last_email_error(f'Network error: {getattr(exc, "reason", exc)}')
         return False
 
     if getattr(settings, 'DEBUG', False):

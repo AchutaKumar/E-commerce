@@ -59,6 +59,7 @@ from .admin_views import require_admin_perm
 from .services import (
     can_send_email,
     ensure_order_tracking,
+    get_last_email_error,
     send_password_reset_email,
     send_verification_email,
     update_order_status,
@@ -592,8 +593,15 @@ def resend_verification_email(req):
 
     sent = send_verification_email(req.user, req)
     if not sent:
+        err_hint = get_last_email_error()
         return Response(
-            {'error': 'Could not send verification email right now. Please try again later.'},
+            {
+                'error': (
+                    f'Could not send verification email right now ({err_hint}).'
+                    if err_hint
+                    else 'Could not send verification email right now. Please try again later.'
+                )
+            },
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
     return Response({'message': f'Verification link sent to {req.user.email}.'})
@@ -629,8 +637,15 @@ def password_reset_request(req):
 
     sent = send_password_reset_email(user, req)
     if not sent:
+        err_hint = get_last_email_error()
         return Response(
-            {'error': 'Unable to send password reset email right now. Please try again.'},
+            {
+                'error': (
+                    f'Unable to send password reset email right now ({err_hint}).'
+                    if err_hint
+                    else 'Unable to send password reset email right now. Please try again.'
+                )
+            },
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
