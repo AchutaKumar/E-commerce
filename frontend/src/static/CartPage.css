@@ -74,7 +74,7 @@
 .shipping-progress-fill {
   height: 100%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--color-primary), #3b82f6);
+  background-color: var(--color-primary);
   transition: width 300ms var(--ease-out);
 }
 
@@ -92,7 +92,7 @@
 }
 
 .cart-item-row:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-strong);
   box-shadow: var(--shadow-sm);
 }
 

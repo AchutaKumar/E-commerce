@@ -290,7 +290,7 @@
 
 .watchlist-btn.active {
   background-color: var(--color-accent-tint);
-  border-color: #fdba74;
+  border-color: var(--color-accent-border);
   color: var(--color-accent);
 }
 
@@ -302,7 +302,7 @@
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   background-color: var(--color-primary-tint);
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--color-primary-border);
   font-size: 13px;
   color: var(--color-ink);
 }

@@ -21,8 +21,8 @@
 }
 
 .pc:hover {
-  transform: translateY(-4px);
-  border-color: #bfdbfe;
+  transform: translateY(-3px);
+  border-color: var(--color-primary-border);
   box-shadow: var(--shadow-md);
 }
 
@@ -81,14 +81,14 @@
 .pc-save-btn:hover {
   background: #ffffff;
   color: var(--color-accent);
-  border-color: #fed7aa;
+  border-color: var(--color-accent-border);
   transform: scale(1.06);
 }
 
 .pc-save-btn.is-saved {
   background: var(--color-accent-tint);
   color: var(--color-accent);
-  border-color: #fdba74;
+  border-color: var(--color-accent-border);
 }
 
 .pc-body {
@@ -164,7 +164,7 @@
 
 .pc-cart-btn.is-added {
   background-color: var(--color-primary-tint);
-  border-color: #93c5fd;
+  border-color: var(--color-primary-border);
   color: var(--color-primary);
 }
 

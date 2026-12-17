@@ -147,7 +147,7 @@
 }
 
 .order-summary-item:hover {
-  border-color: #93c5fd;
+  border-color: var(--color-primary-border);
   background-color: var(--color-surface-elevated);
 }
 
@@ -393,7 +393,7 @@
 /* Status Notifications Card */
 .order-alerts-card {
   background-color: var(--color-primary-tint);
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--color-primary-border);
   border-radius: var(--radius-lg);
   padding: 20px 22px;
 }
@@ -427,7 +427,7 @@
   padding: 12px;
   background-color: var(--color-surface);
   border-radius: var(--radius-md);
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--color-primary-border);
 }
 
 .order-alert-row svg {

@@ -2,8 +2,8 @@
 .footer {
   margin-top: auto;
   background-color: var(--color-navy);
-  color: #e2e8f0;
-  border-top: 1px solid #1e293b;
+  color: #e6e0d6;
+  border-top: 1px solid var(--color-navy-soft);
 }
 
 .footer-top {
@@ -32,7 +32,7 @@
   width: 30px;
   height: 30px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, var(--color-primary) 0%, #3b82f6 100%);
+  background-color: var(--color-primary);
   color: #ffffff;
   font-family: var(--font-display);
   font-size: 11px;
@@ -44,7 +44,7 @@
 }
 
 .footer-brand p {
-  color: #94a3b8;
+  color: #b4afa6;
   font-size: 14px;
   line-height: 1.65;
   max-width: 40ch;
@@ -59,7 +59,7 @@
 }
 
 .footer-newsletter p {
-  color: #94a3b8;
+  color: #b4afa6;
   font-size: 13px;
   margin-bottom: 14px;
 }
@@ -72,18 +72,18 @@
 .newsletter-form .field-input {
   flex: 1;
   min-width: 0;
-  background-color: #1e293b;
-  border-color: #334155;
+  background-color: var(--color-navy-soft);
+  border-color: #3f4441;
   color: #ffffff;
 }
 
 .newsletter-form .field-input::placeholder {
-  color: #64748b;
+  color: #938e85;
 }
 
 .newsletter-form .field-input:focus {
-  border-color: #60a5fa;
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.25);
+  border-color: #c8875a;
+  box-shadow: 0 0 0 3px rgba(200, 135, 90, 0.22);
 }
 
 .newsletter-confirmed {
@@ -92,7 +92,7 @@
   gap: 6px;
   margin-top: 10px !important;
   margin-bottom: 0 !important;
-  color: #34d399 !important;
+  color: #79b898 !important;
   font-size: 12px !important;
   font-weight: 600;
 }
@@ -101,7 +101,7 @@
   max-width: var(--container-max);
   margin: 0 auto;
   height: 1px;
-  background-color: #1e293b;
+  background-color: var(--color-navy-soft);
 }
 
 .footer-links-grid {
@@ -129,14 +129,14 @@
 }
 
 .footer-column a {
-  color: #94a3b8;
+  color: #b4afa6;
   text-decoration: none;
   font-size: 13px;
   transition: color 150ms ease;
 }
 
 .footer-column a:hover {
-  color: #60a5fa;
+  color: #ffffff;
   text-decoration: underline;
 }
 
@@ -144,18 +144,18 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #94a3b8;
+  color: #b4afa6;
   font-size: 13px;
 }
 
 .footer-contact-list svg {
-  color: #60a5fa;
+  color: #c8875a;
   flex-shrink: 0;
 }
 
 .footer-bottom {
-  background-color: #090e1a;
-  border-top: 1px solid #1e293b;
+  background-color: #131514;
+  border-top: 1px solid var(--color-navy-soft);
   padding: 16px clamp(16px, 4vw, 32px);
 }
 
@@ -170,7 +170,7 @@
 }
 
 .footer-bottom p {
-  color: #94a3b8;
+  color: #a19c93;
   font-size: 12px;
 }
 
@@ -182,19 +182,19 @@
 }
 
 .payment-methods > span:first-child {
-  color: #94a3b8;
+  color: #a19c93;
   font-size: 12px;
 }
 
 .payment-badge {
   padding: 3px 8px;
-  background-color: #1e293b;
-  border: 1px solid #334155;
+  background-color: var(--color-navy-soft);
+  border: 1px solid #3f4441;
   border-radius: var(--radius-xs);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.4px;
-  color: #e2e8f0;
+  color: #e6e0d6;
 }
 
 @media (max-width: 820px) {
