@@ -33,10 +33,13 @@ from .serializers import (
     CartUpdateSerializer,
     CategorySerializer,
     CheckoutSerializer,
+    EmailVerificationConfirmSerializer,
     MyTokenObtainPairSerializer,
     OrderNotificationSerializer,
     OrderSerializer,
     OrderStatusUpdateSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProductCreateSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
@@ -46,7 +49,13 @@ from .serializers import (
     UserRegistrationSerializer,
     UserSerializer,
 )
-from .services import ensure_order_tracking, update_order_status
+from .services import (
+    can_send_email,
+    ensure_order_tracking,
+    send_password_reset_email,
+    send_verification_email,
+    update_order_status,
+)
 from django.views.decorators.cache import cache_page
 
 logger = logging.getLogger(__name__)
@@ -464,11 +473,122 @@ def register_view(req):
     serializer = UserRegistrationSerializer(data=req.data)
     if serializer.is_valid():
         user = serializer.save()
+        sent = send_verification_email(user, req)
+        requires_verification = bool(
+            getattr(settings, 'REQUIRE_EMAIL_VERIFICATION', False)
+            and getattr(settings, 'EMAIL_HOST', '')
+        )
         return Response(
-            {'message': 'User created successfully', 'user': UserSerializer(user).data},
+            {
+                'message': (
+                    'Account created! Check your email for the verification link to activate login.'
+                    if requires_verification
+                    else 'User created successfully'
+                ),
+                'user': UserSerializer(user).data,
+                'email_verification_sent': sent,
+                'requires_email_verification': requires_verification,
+            },
             status=status.HTTP_201_CREATED,
         )
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_email_confirm(req):
+    serializer = EmailVerificationConfirmSerializer(data=req.data)
+    if not serializer.is_valid():
+        first_err = next(iter(serializer.errors.values()))[0]
+        return Response({'error': str(first_err), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = serializer.validated_data['user']
+    with transaction.atomic():
+        if not user.is_active:
+            user.is_active = True
+            user.save(update_fields=['is_active'])
+        profile, _ = UserProfile.objects.get_or_create(user=user)
+        if not profile.email_verified:
+            profile.email_verified = True
+            profile.save(update_fields=['email_verified'])
+
+    return Response({'message': 'Email verified successfully. You can now sign in.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def resend_verification_email(req):
+    profile, _ = UserProfile.objects.get_or_create(user=req.user)
+    if profile.email_verified:
+        return Response({'message': 'Your email address is already verified.'})
+    if not req.user.email:
+        return Response(
+            {'error': 'Add an email address in your profile first.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not can_send_email():
+        return Response(
+            {'error': 'Email delivery is not configured on the server yet.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    sent = send_verification_email(req.user, req)
+    if not sent:
+        return Response(
+            {'error': 'Could not send verification email right now. Please try again later.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return Response({'message': f'Verification link sent to {req.user.email}.'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_reset_request(req):
+    serializer = PasswordResetRequestSerializer(data=req.data)
+    if not serializer.is_valid():
+        first_err = next(iter(serializer.errors.values()))[0]
+        return Response({'error': str(first_err), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not can_send_email():
+        return Response(
+            {
+                'error': (
+                    'Password reset email service is not configured yet. Set EMAIL_HOST, '
+                    'EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD on the backend environment.'
+                )
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    email = serializer.validated_data['email']
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    if user is not None:
+        sent = send_password_reset_email(user, req)
+        if not sent:
+            return Response(
+                {'error': 'Unable to send password reset email right now. Please try again.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+    return Response({
+        'message': 'If an account exists with that email address, a password reset link has been sent.',
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_reset_confirm(req):
+    serializer = PasswordResetConfirmSerializer(data=req.data)
+    if not serializer.is_valid():
+        first_err = next(iter(serializer.errors.values()))[0]
+        return Response({'error': str(first_err), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = serializer.validated_data['user']
+    new_password = serializer.validated_data['new_password']
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+
+    return Response({'message': 'Password reset successful. You can now sign in with your new password.'})
 
 
 @api_view(['GET', 'PUT'])

@@ -30,6 +30,7 @@ const Profile = () => {
     const [activeTab, setActiveTab] = useState("overview");
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [resendingVerify, setResendingVerify] = useState(false);
     const [editForm, setEditForm] = useState({ username: "", email: "", phone_number: "" });
     const [errorMsg, setErrorMsg] = useState("");
     const [watchlistCount, setWatchlistCount] = useState(() => getWatchlist().length);
@@ -151,6 +152,25 @@ const Profile = () => {
             showToast("Copied support@loyalkart.com to clipboard.", "success");
         } catch {
             showToast("Contact us at support@loyalkart.com.", "info");
+        }
+    };
+
+    const handleResendVerification = async () => {
+        setResendingVerify(true);
+        try {
+            const res = await authFetch(apiUrl("/api/verify-email/resend/"), {
+                method: "POST",
+            });
+            const data = await res.json();
+            if (res.ok) {
+                showToast(data.message || "Verification link sent to your email.", "success");
+            } else {
+                showToast(data.error || "Could not send verification link.", "error");
+            }
+        } catch {
+            showToast("Network error while sending verification link.", "error");
+        } finally {
+            setResendingVerify(false);
         }
     };
 
@@ -383,7 +403,26 @@ const Profile = () => {
                                                 className="field-input"
                                             />
                                         ) : (
-                                            <span>{profileData.email}</span>
+                                            <div className="profile-email-verify-row">
+                                                <span>{profileData.email}</span>
+                                                <span
+                                                    className={`email-verify-pill ${
+                                                        profileData.email_verified ? "is-verified" : "is-unverified"
+                                                    }`}
+                                                >
+                                                    {profileData.email_verified ? "Verified" : "Unverified"}
+                                                </span>
+                                                {!profileData.email_verified && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-sm"
+                                                        onClick={handleResendVerification}
+                                                        disabled={resendingVerify}
+                                                    >
+                                                        {resendingVerify ? "Sending…" : "Verify Email"}
+                                                    </button>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
 

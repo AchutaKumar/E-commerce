@@ -6,6 +6,10 @@ from rest_framework_simplejwt.views import (
 
 urlpatterns = [
     path('register/', views.register_view, name='register'),
+    path('verify-email/confirm/', views.verify_email_confirm, name='verify_email_confirm'),
+    path('verify-email/resend/', views.resend_verification_email, name='resend_verification_email'),
+    path('password-reset/', views.password_reset_request, name='password_reset_request'),
+    path('password-reset/confirm/', views.password_reset_confirm, name='password_reset_confirm'),
     path('login/', views.MyTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('products/', views.get_products),

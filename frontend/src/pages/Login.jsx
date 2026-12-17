@@ -72,13 +72,13 @@ const Login = () => {
 
                     <form onSubmit={handleSubmit} className="login-form">
                         <div className="field-group">
-                            <label htmlFor="username" className="field-label">Username</label>
+                            <label htmlFor="username" className="field-label">Email or Username</label>
                             <input
                                 type="text"
                                 id="username"
                                 name="username"
                                 autoComplete="username"
-                                placeholder="Enter your username"
+                                placeholder="you@example.com or username"
                                 value={form.username}
                                 onChange={handleChange}
                                 required
@@ -87,7 +87,12 @@ const Login = () => {
                         </div>
 
                         <div className="field-group">
-                            <label htmlFor="password" className="field-label">Password</label>
+                            <div className="password-label-row">
+                                <label htmlFor="password" className="field-label">Password</label>
+                                <Link to="/forgot-password" className="forgot-link">
+                                    Forgot password?
+                                </Link>
+                            </div>
                             <div className="password-field-wrap">
                                 <input
                                     type={showPassword ? "text" : "password"}

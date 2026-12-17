@@ -7,6 +7,9 @@ import CartPage from "./pages/CartPage";
 import CheakoutPage from "./pages/CheakoutPage";
 import Login from "./pages/Login";
 import SignupPage from "./pages/SignupPage";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import VerifyEmail from "./pages/VerifyEmail";
 import PrivateRouter from "./components/PrivateRouter";
 import AdminRouter from "./components/AdminRouter";
 import AdminAddProduct from "./pages/AdminAddProduct";
@@ -95,6 +98,9 @@ const App = () => {
 
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<SignupPage />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
+                  <Route path="/reset-password/:uid/:token" element={<ResetPassword />} />
+                  <Route path="/verify-email/:uid/:token" element={<VerifyEmail />} />
 
                   <Route element={<PrivateRouter />}>
                     <Route path="/profile" element={<Profile />} />

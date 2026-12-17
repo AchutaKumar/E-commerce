@@ -1,9 +1,11 @@
 from decimal import Decimal
 from io import BytesIO
+import re
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.db import DatabaseError
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase, override_settings
@@ -707,3 +709,134 @@ class StoreAPITests(TestCase):
 		self.assertEqual(login.status_code, 200)
 		self.assertTrue(login.data['is_seller'])
 		self.assertFalse(login.data['is_staff'])
+
+	def test_secure_registration_email_uniqueness_verification_and_email_login(self):
+		# Rejects weak similarity password matching email/username
+		similar = APIClient().post(
+			'/api/register/',
+			{
+				'username': 'securebuyer',
+				'email': 'SecureBuyer@Example.com',
+				'password': 'SecureBuyer@Example.com',
+				'password2': 'SecureBuyer@Example.com',
+			},
+			format='json',
+		)
+		self.assertEqual(similar.status_code, 400)
+
+		# Valid registration normalizes email and sends verification email
+		mail.outbox.clear()
+		reg = APIClient().post(
+			'/api/register/',
+			{
+				'username': 'securebuyer',
+				'email': 'SecureBuyer@Example.com',
+				'password': 'Vault-Key-9942!',
+				'password2': 'Vault-Key-9942!',
+				'phone_number': '5551234567',
+			},
+			format='json',
+		)
+		self.assertEqual(reg.status_code, 201)
+		self.assertTrue(reg.data['email_verification_sent'])
+		created_user = User.objects.get(username='securebuyer')
+		self.assertEqual(created_user.email, 'securebuyer@example.com')
+
+		# Duplicate case-insensitive email and username are rejected
+		dup_email = APIClient().post(
+			'/api/register/',
+			{
+				'username': 'othername',
+				'email': 'SECUREBUYER@example.com',
+				'password': 'Vault-Key-9942!',
+				'password2': 'Vault-Key-9942!',
+			},
+			format='json',
+		)
+		self.assertEqual(dup_email.status_code, 400)
+
+		# Login works via email address as well as username
+		email_login = APIClient().post(
+			'/api/login/',
+			{'username': 'SECUREBUYER@example.com', 'password': 'Vault-Key-9942!'},
+			format='json',
+		)
+		self.assertEqual(email_login.status_code, 200)
+		self.assertFalse(email_login.data['email_verified'])
+
+		# Verification link confirms email_verified=True
+		self.assertEqual(len(mail.outbox), 1)
+		match = re.search(r'/#/verify-email/([^/\s]+)/([^\s<"]+)', mail.outbox[0].body)
+		self.assertIsNotNone(match)
+		uid, token = match.groups()
+		confirm = APIClient().post(
+			'/api/verify-email/confirm/',
+			{'uid': uid, 'token': token},
+			format='json',
+		)
+		self.assertEqual(confirm.status_code, 200)
+		created_user.userprofile.refresh_from_db()
+		self.assertTrue(created_user.userprofile.email_verified)
+
+	def test_password_reset_request_and_confirm_flow_with_origin_guard(self):
+		user = User.objects.create_user(
+			username='reset-shopper',
+			email='reset.shopper@example.com',
+			password='Old-Password-7711!',
+		)
+		mail.outbox.clear()
+
+		# Unknown email still returns 200 cleanly without sending email
+		unknown = APIClient().post(
+			'/api/password-reset/',
+			{'email': 'nobody@example.com'},
+			format='json',
+		)
+		self.assertEqual(unknown.status_code, 200)
+		self.assertEqual(len(mail.outbox), 0)
+
+		# Untrusted Origin header cannot poison password reset URL
+		res = APIClient().post(
+			'/api/password-reset/',
+			{'email': 'RESET.SHOPPER@example.com'},
+			format='json',
+			HTTP_ORIGIN='https://evil.attacker.example',
+		)
+		self.assertEqual(res.status_code, 200)
+		self.assertEqual(len(mail.outbox), 1)
+		body = mail.outbox[0].body
+		self.assertIn('https://loyalkart.vercel.app/#/reset-password/', body)
+		self.assertNotIn('evil.attacker.example', body)
+
+		match = re.search(r'/#/reset-password/([^/\s]+)/([^\s<"]+)', body)
+		self.assertIsNotNone(match)
+		uid, token = match.groups()
+
+		# Confirm updates password and invalidates reuse of token
+		confirm = APIClient().post(
+			'/api/password-reset/confirm/',
+			{
+				'uid': uid,
+				'token': token,
+				'new_password': 'Brand-New-Vault-8821!',
+				'confirm_password': 'Brand-New-Vault-8821!',
+			},
+			format='json',
+		)
+		self.assertEqual(confirm.status_code, 200)
+
+		user.refresh_from_db()
+		self.assertTrue(user.check_password('Brand-New-Vault-8821!'))
+
+		# Reusing the same token must fail
+		reuse = APIClient().post(
+			'/api/password-reset/confirm/',
+			{
+				'uid': uid,
+				'token': token,
+				'new_password': 'Another-Vault-9921!',
+				'confirm_password': 'Another-Vault-9921!',
+			},
+			format='json',
+		)
+		self.assertEqual(reuse.status_code, 400)

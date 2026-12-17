@@ -1,11 +1,14 @@
 from decimal import Decimal
 import re
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import (
@@ -19,6 +22,18 @@ from .models import (
     Product,
     UserProfile,
 )
+from .services import decode_uid_to_user, email_verification_token
+
+
+def _validate_phone_value(value):
+    phone = (value or '').strip()
+    if not re.fullmatch(r'\+?[0-9][0-9\s().-]*', phone):
+        raise serializers.ValidationError('Enter a valid phone number.')
+
+    digits = re.sub(r'\D', '', phone)
+    if not 10 <= len(digits) <= 15:
+        raise serializers.ValidationError('Enter a phone number with 10 to 15 digits.')
+    return phone
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -93,9 +108,10 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
-    email = serializers.EmailField()
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField(required=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
-    password2 = serializers.CharField(write_only=True)
+    password2 = serializers.CharField(write_only=True, trim_whitespace=False)
     phone_number = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=20
     )
@@ -116,18 +132,43 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             'store_name',
         ]
 
+    def validate_username(self, value):
+        username = value.strip()
+        if len(username) < 3:
+            raise serializers.ValidationError('Username must be at least 3 characters long.')
+        if not re.fullmatch(r'[A-Za-z0-9_.@+-]+', username):
+            raise serializers.ValidationError(
+                'Username may only contain letters, numbers, and @/./+/-/_ characters.'
+            )
+        if User.objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError('Username is already taken.')
+        return username
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if not email:
+            raise serializers.ValidationError('A valid email address is required.')
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError('Email is already registered.')
+        return email
+
+    def validate_phone_number(self, value):
+        if not value or not value.strip():
+            return ''
+        return _validate_phone_value(value)
+
     def validate(self, data):
         if data.get('password') != data.get('password2'):
             raise serializers.ValidationError({"password": "Passwords do not match."})
 
+        candidate = User(
+            username=data.get('username', ''),
+            email=data.get('email', ''),
+        )
         try:
-            validate_password(data['password'])
+            validate_password(data['password'], user=candidate)
         except DjangoValidationError as error:
             raise serializers.ValidationError({'password': error.messages}) from error
-
-        email = data.get('email')
-        if email and User.objects.filter(email=email).exists():
-            raise serializers.ValidationError({"email": "Email is already registered."})
 
         return data
 
@@ -136,13 +177,21 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         is_seller = bool(validated_data.pop('is_seller', False))
         store_name = validated_data.pop('store_name', '').strip()
         validated_data.pop('password2')
+        require_verified = bool(
+            getattr(settings, 'REQUIRE_EMAIL_VERIFICATION', False)
+            and getattr(settings, 'EMAIL_HOST', '')
+        )
         with transaction.atomic():
-            user = User.objects.create_user(**validated_data)
+            user = User.objects.create_user(
+                **validated_data,
+                is_active=not require_verified,
+            )
             UserProfile.objects.create(
                 user=user,
                 phone_number=phone_number,
                 is_seller=is_seller,
                 store_name=store_name if is_seller else '',
+                email_verified=False,
             )
         return user
 
@@ -150,6 +199,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField(read_only=True)
     is_seller = serializers.BooleanField(source='userprofile.is_seller', read_only=True)
+    email_verified = serializers.BooleanField(source='userprofile.email_verified', read_only=True)
     store_name = serializers.CharField(
         source='userprofile.store_name',
         required=False,
@@ -165,28 +215,57 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'is_staff', 'is_seller', 'store_name', 'phone_number']
+        fields = [
+            'username',
+            'email',
+            'is_staff',
+            'is_seller',
+            'email_verified',
+            'store_name',
+            'phone_number',
+        ]
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if not email:
+            raise serializers.ValidationError('A valid email address is required.')
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('Email is already registered.')
+        return email
+
+    def validate_phone_number(self, value):
+        if not value or not value.strip():
+            return ''
+        return _validate_phone_value(value)
 
     def update(self, instance, validated_data):
         profile_data = validated_data.pop('userprofile', {})
+        previous_email = (instance.email or '').strip().lower()
 
         with transaction.atomic():
             for field, value in validated_data.items():
                 setattr(instance, field, value)
             instance.save()
 
-            if profile_data:
-                profile, _ = UserProfile.objects.get_or_create(user=instance)
-                updated_fields = []
-                if 'phone_number' in profile_data:
-                    profile.phone_number = profile_data['phone_number']
-                    updated_fields.append('phone_number')
-                if 'store_name' in profile_data:
-                    profile.store_name = profile_data['store_name'].strip()
-                    profile.is_seller = True
-                    updated_fields.extend(['store_name', 'is_seller'])
-                if updated_fields:
-                    profile.save(update_fields=updated_fields)
+            profile, _ = UserProfile.objects.get_or_create(user=instance)
+            updated_fields = []
+            new_email = (instance.email or '').strip().lower()
+            if 'email' in validated_data and new_email != previous_email and profile.email_verified:
+                profile.email_verified = False
+                updated_fields.append('email_verified')
+
+            if 'phone_number' in profile_data:
+                profile.phone_number = profile_data['phone_number']
+                updated_fields.append('phone_number')
+            if 'store_name' in profile_data:
+                profile.store_name = profile_data['store_name'].strip()
+                profile.is_seller = True
+                updated_fields.extend(['store_name', 'is_seller'])
+            if updated_fields:
+                profile.save(update_fields=list(dict.fromkeys(updated_fields)))
 
         return instance
 
@@ -214,14 +293,7 @@ class CheckoutSerializer(serializers.Serializer):
     )
 
     def validate_phone(self, value):
-        phone = value.strip()
-        if not re.fullmatch(r'\+?[0-9][0-9\s().-]*', phone):
-            raise serializers.ValidationError('Enter a valid phone number.')
-
-        digits = re.sub(r'\D', '', phone)
-        if not 10 <= len(digits) <= 15:
-            raise serializers.ValidationError('Enter a phone number with 10 to 15 digits.')
-        return phone
+        return _validate_phone_value(value)
 
 
 class OrderItemDetailSerializer(serializers.ModelSerializer):
@@ -368,11 +440,70 @@ class ProductUpdateSerializer(ProductCreateSerializer):
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        identifier = (attrs.get(self.username_field) or '').strip()
+        if identifier:
+            matched = User.objects.filter(username__iexact=identifier).first()
+            if matched is None and '@' in identifier:
+                matched = User.objects.filter(email__iexact=identifier).first()
+            if matched is not None:
+                attrs = {**attrs, self.username_field: matched.username}
+
         data = super().validate(attrs)
+        profile = UserProfile.objects.filter(user=self.user).values(
+            'is_seller', 'email_verified'
+        ).first() or {}
+
+        if (
+            getattr(settings, 'REQUIRE_EMAIL_VERIFICATION', False)
+            and getattr(settings, 'EMAIL_HOST', '')
+            and not profile.get('email_verified', False)
+        ):
+            raise AuthenticationFailed('Please verify your email address before signing in.')
+
         data['is_staff'] = self.user.is_staff
-        data['is_seller'] = bool(
-            UserProfile.objects.filter(user=self.user)
-            .values_list('is_seller', flat=True)
-            .first()
-        )
+        data['is_seller'] = bool(profile.get('is_seller', False))
+        data['email_verified'] = bool(profile.get('email_verified', False))
+        data['email'] = self.user.email
+        return data
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, data):
+        if data.get('new_password') != data.get('confirm_password'):
+            raise serializers.ValidationError({'confirm_password': 'Passwords do not match.'})
+
+        user = decode_uid_to_user(data.get('uid'))
+        if user is None or not user.is_active or not default_token_generator.check_token(user, data.get('token', '')):
+            raise serializers.ValidationError({'token': 'This password reset link is invalid or has expired.'})
+
+        try:
+            validate_password(data['new_password'], user=user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'new_password': error.messages}) from error
+
+        data['user'] = user
+        return data
+
+
+class EmailVerificationConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+    def validate(self, data):
+        user = decode_uid_to_user(data.get('uid'))
+        if user is None or not email_verification_token.check_token(user, data.get('token', '')):
+            raise serializers.ValidationError({'token': 'This verification link is invalid or has expired.'})
+        data['user'] = user
         return data

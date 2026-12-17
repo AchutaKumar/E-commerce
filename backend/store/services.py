@@ -1,8 +1,17 @@
+import logging
+
 from django.conf import settings
+from django.contrib.auth.models import User
+from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.core.mail import send_mail
 from django.db.models import F
+from django.utils.encoding import force_bytes, force_str
+from django.utils.html import escape
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 from .models import Order, OrderNotification, OrderStatusHistory, Product
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STATUS_MESSAGES = {
     Order.STATUS_PENDING: 'Your order has been received and confirmed.',
@@ -107,3 +116,125 @@ def ensure_order_tracking(order):
         changed = True
 
     return changed
+
+
+class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
+    def _make_hash_value(self, user, timestamp):
+        profile = getattr(user, 'userprofile', None)
+        verified = getattr(profile, 'email_verified', False)
+        return f'{user.pk}{timestamp}{user.email}{verified}'
+
+
+email_verification_token = EmailVerificationTokenGenerator()
+
+
+def can_send_email():
+    return bool(getattr(settings, 'EMAIL_HOST', '') or getattr(settings, 'DEBUG', False))
+
+
+def resolve_frontend_origin(request):
+    fallback = getattr(settings, 'FRONTEND_URL', 'https://loyalkart.vercel.app').rstrip('/')
+    if request is None:
+        return fallback
+
+    origin = request.headers.get('Origin', '').strip().rstrip('/')
+    allowed = set(getattr(settings, 'CORS_ALLOWED_ORIGINS', []))
+    if fallback:
+        allowed.add(fallback)
+    if origin and origin in allowed:
+        return origin
+    return fallback
+
+
+def decode_uid_to_user(uidb64):
+    if not uidb64:
+        return None
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        return User.objects.select_related('userprofile').get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return None
+
+
+def send_verification_email(user, request=None):
+    if not user.email or not can_send_email():
+        return False
+
+    origin = resolve_frontend_origin(request)
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = email_verification_token.make_token(user)
+    verify_url = f'{origin}/#/verify-email/{uid}/{token}'
+
+    safe_user = escape(user.username)
+    safe_url = escape(verify_url)
+    subject = 'Verify your LoyalKart email address'
+    plain_body = (
+        f'Hi {user.username},\n\n'
+        f'Thank you for registering with LoyalKart. Please verify your email address by opening the link below:\n\n'
+        f'{verify_url}\n\n'
+        f'If you did not create this account, you can safely ignore this message.\n'
+    )
+    html_body = (
+        f'<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">'
+        f'<h2 style="margin:0 0 12px;color:#0f172a;">Verify your LoyalKart account</h2>'
+        f'<p style="margin:0 0 16px;color:#475569;line-height:1.5;">Hi {safe_user}, confirm your email address to secure your LoyalKart account.</p>'
+        f'<p style="margin:24px 0;"><a href="{safe_url}" style="display:inline-block;padding:12px 22px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Verify Email Address</a></p>'
+        f'<p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or copy and paste this link: {safe_url}</p>'
+        f'</div>'
+    )
+
+    try:
+        send_mail(
+            subject=subject,
+            message=plain_body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@loyalkart.com'),
+            recipient_list=[user.email],
+            html_message=html_body,
+            fail_silently=False,
+        )
+        return True
+    except Exception:
+        logger.exception('Failed to send verification email to user_id=%s', user.pk)
+        return False
+
+
+def send_password_reset_email(user, request=None):
+    if not user.email or not can_send_email():
+        return False
+
+    origin = resolve_frontend_origin(request)
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = f'{origin}/#/reset-password/{uid}/{token}'
+
+    safe_user = escape(user.username)
+    safe_url = escape(reset_url)
+    subject = 'Reset your LoyalKart password'
+    plain_body = (
+        f'Hi {user.username},\n\n'
+        f'We received a request to reset your LoyalKart password. Use the secure link below to set a new password:\n\n'
+        f'{reset_url}\n\n'
+        f'This link expires automatically for your security. If you did not request a password reset, ignore this email.\n'
+    )
+    html_body = (
+        f'<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">'
+        f'<h2 style="margin:0 0 12px;color:#0f172a;">Reset your password</h2>'
+        f'<p style="margin:0 0 16px;color:#475569;line-height:1.5;">Hi {safe_user}, click the button below to choose a new password for your LoyalKart account.</p>'
+        f'<p style="margin:24px 0;"><a href="{safe_url}" style="display:inline-block;padding:12px 22px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Reset Password</a></p>'
+        f'<p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or copy and paste this link: {safe_url}</p>'
+        f'</div>'
+    )
+
+    try:
+        send_mail(
+            subject=subject,
+            message=plain_body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@loyalkart.com'),
+            recipient_list=[user.email],
+            html_message=html_body,
+            fail_silently=False,
+        )
+        return True
+    except Exception:
+        logger.exception('Failed to send password reset email to user_id=%s', user.pk)
+        return False

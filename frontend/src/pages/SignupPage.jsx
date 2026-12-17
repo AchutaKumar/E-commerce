@@ -30,12 +30,29 @@ const SignupPage = () => {
         setForm({ ...form, [e.target.name]: e.target.value });
     };
 
+    const hasLength = form.password.length >= 8;
+    const hasMixedChars = /[A-Za-z]/.test(form.password) && /[0-9]/.test(form.password);
+    const notMatchingEmailOrUser =
+        form.password.length > 0 &&
+        form.password.toLowerCase() !== form.username.trim().toLowerCase() &&
+        form.password.toLowerCase() !== form.email.trim().toLowerCase();
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setMsg("");
         setIsSuccess(false);
 
-        if (form.password.length < 8) {
+        if (form.username.trim().length < 3) {
+            setMsg("Username must be at least 3 characters long.");
+            return;
+        }
+
+        if (!form.email.trim()) {
+            setMsg("A valid email address is required.");
+            return;
+        }
+
+        if (!hasLength) {
             setMsg("Password must be at least 8 characters long.");
             return;
         }
@@ -52,18 +69,37 @@ const SignupPage = () => {
                 headers: {
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify(form)
+                body: JSON.stringify({
+                    ...form,
+                    username: form.username.trim(),
+                    email: form.email.trim().toLowerCase(),
+                    phone_number: form.phone_number.trim(),
+                })
             });
             const data = await res.json();
             if (res.ok) {
                 setIsSuccess(true);
-                setMsg("Account created! Redirecting to sign in…");
-                showToast("Account created! Please sign in.", "success");
-                setTimeout(() => {
-                    navigate("/login");
-                }, 1300);
+                const createdMessage = data.requires_email_verification
+                    ? "Account created! Check your email for the verification link before signing in."
+                    : data.email_verification_sent
+                        ? "Account created! Verification link sent to your email. Redirecting to sign in…"
+                        : "Account created! Redirecting to sign in…";
+                setMsg(createdMessage);
+                showToast("Account created! Please check your email.", "success");
+                if (!data.requires_email_verification) {
+                    setTimeout(() => {
+                        navigate("/login");
+                    }, 1500);
+                }
             } else {
-                const errVal = data.username || data.email || data.password || data.password2;
+                const errVal =
+                    data.email ||
+                    data.username ||
+                    data.phone_number ||
+                    data.password ||
+                    data.password2 ||
+                    data.error ||
+                    Object.values(data).flat();
                 const formatted = Array.isArray(errVal) ? errVal.join(" ") : errVal;
                 setMsg(formatted || "Registration failed. Please check your details.");
                 setLoading(false);
@@ -221,6 +257,21 @@ const SignupPage = () => {
                                 </button>
                             </div>
                         </div>
+
+                        <ul className="password-rules-list" aria-label="Password requirements">
+                            <li className={hasLength ? "is-met" : ""}>
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                <span>At least 8 characters</span>
+                            </li>
+                            <li className={hasMixedChars ? "is-met" : ""}>
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                <span>Letters and numbers</span>
+                            </li>
+                            <li className={notMatchingEmailOrUser ? "is-met" : ""}>
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                <span>Not identical to your email or username</span>
+                            </li>
+                        </ul>
 
                         {msg && (
                             <div className={`status-banner ${isSuccess ? "success" : "error"}`} role="status">

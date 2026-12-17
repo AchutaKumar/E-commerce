@@ -430,3 +430,29 @@
     display: none;
   }
 }
+
+.profile-email-verify-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.email-verify-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.email-verify-pill.is-verified {
+  background-color: var(--color-success-bg, #ecfdf5);
+  color: var(--color-success, #047857);
+}
+
+.email-verify-pill.is-unverified {
+  background-color: var(--color-warning-bg, #fff7ed);
+  color: var(--color-warning, #c2410c);
+}

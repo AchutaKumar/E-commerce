@@ -38,6 +38,7 @@ class UserProfile(models.Model):
     phone_number = models.CharField(max_length=20, blank=True)
     is_seller = models.BooleanField(default=False, db_default=False)
     store_name = models.CharField(max_length=120, blank=True, default='', db_default='')
+    email_verified = models.BooleanField(default=False, db_default=False)
 
     def __str__(self):
         return self.user.username
