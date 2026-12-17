@@ -598,8 +598,8 @@ def password_reset_request(req):
         return Response(
             {
                 'error': (
-                    'Password reset email service is not configured yet. Set EMAIL_HOST, '
-                    'EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD on the backend environment.'
+                    'Password reset email service is not configured yet. Set BREVO_API_KEY '
+                    '(or EMAIL_HOST, EMAIL_HOST_USER, and EMAIL_HOST_PASSWORD) on the backend environment.'
                 )
             },
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
