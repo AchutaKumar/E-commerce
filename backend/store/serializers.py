@@ -10,6 +10,7 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import (
     Cart,
@@ -665,6 +666,33 @@ class StaffPermissionSerializer(serializers.ModelSerializer):
         read_only_fields = ['user']
 
 
+def _user_auth_metadata(user, profile):
+    return {
+        'is_staff': user.is_staff,
+        'is_superuser': user.is_superuser,
+        'is_seller': bool(profile.get('is_seller', False)),
+        'email_verified': bool(profile.get('email_verified', False)),
+        'email': user.email,
+        'permissions': get_staff_permissions_dict(user),
+    }
+
+
+def build_auth_response_for_user(user):
+    """Issue JWT access/refresh pair and role metadata for auto-login after verification/reset."""
+    profile = UserProfile.objects.filter(user=user).values(
+        'is_seller', 'email_verified', 'is_blocked'
+    ).first() or {}
+    if profile.get('is_blocked', False):
+        raise AuthenticationFailed('Your account has been suspended. Please contact support.')
+
+    refresh = RefreshToken.for_user(user)
+    return {
+        'refresh': str(refresh),
+        'access': str(refresh.access_token),
+        **_user_auth_metadata(user, profile),
+    }
+
+
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         identifier = (attrs.get(self.username_field) or '').strip()
@@ -690,12 +718,7 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         ):
             raise AuthenticationFailed('Please verify your email address before signing in.')
 
-        data['is_staff'] = self.user.is_staff
-        data['is_superuser'] = self.user.is_superuser
-        data['is_seller'] = bool(profile.get('is_seller', False))
-        data['email_verified'] = bool(profile.get('email_verified', False))
-        data['email'] = self.user.email
-        data['permissions'] = get_staff_permissions_dict(self.user)
+        data.update(_user_auth_metadata(self.user, profile))
         return data
 
 

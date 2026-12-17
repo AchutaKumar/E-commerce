@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny, IsAdminUser
 from django.contrib.auth.models import User
 from django.db.models import F, ProtectedError, Q
 from rest_framework import status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
 from requests.exceptions import RequestException
@@ -50,6 +51,7 @@ from .serializers import (
     UserProfileSerializer,
     UserRegistrationSerializer,
     UserSerializer,
+    build_auth_response_for_user,
 )
 from .admin_views import require_admin_perm
 from .services import (
@@ -557,7 +559,15 @@ def verify_email_confirm(req):
             profile.email_verified = True
             profile.save(update_fields=['email_verified'])
 
-    return Response({'message': 'Email verified successfully. You can now sign in.'})
+    try:
+        auth_payload = build_auth_response_for_user(user)
+    except AuthenticationFailed as err:
+        return Response({'error': str(err)}, status=status.HTTP_403_FORBIDDEN)
+
+    return Response({
+        'message': 'Email verified successfully. You are now signed in.',
+        **auth_payload,
+    })
 
 
 @api_view(['POST'])
@@ -639,7 +649,15 @@ def password_reset_confirm(req):
     user.set_password(new_password)
     user.save(update_fields=['password'])
 
-    return Response({'message': 'Password reset successful. You can now sign in with your new password.'})
+    try:
+        auth_payload = build_auth_response_for_user(user)
+    except AuthenticationFailed as err:
+        return Response({'error': str(err)}, status=status.HTTP_403_FORBIDDEN)
+
+    return Response({
+        'message': 'Password reset successful. You are now signed in.',
+        **auth_payload,
+    })
 
 
 @api_view(['GET', 'PUT'])

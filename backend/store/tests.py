@@ -775,8 +775,15 @@ class StoreAPITests(TestCase):
 			format='json',
 		)
 		self.assertEqual(confirm.status_code, 200)
+		self.assertIn('access', confirm.data)
+		self.assertIn('refresh', confirm.data)
+		self.assertTrue(confirm.data['email_verified'])
 		created_user.userprofile.refresh_from_db()
 		self.assertTrue(created_user.userprofile.email_verified)
+
+		authed_profile = APIClient()
+		authed_profile.credentials(HTTP_AUTHORIZATION=f"Bearer {confirm.data['access']}")
+		self.assertEqual(authed_profile.get('/api/profile/').status_code, 200)
 
 	def test_password_reset_request_and_confirm_flow_with_origin_guard(self):
 		user = User.objects.create_user(
@@ -841,6 +848,12 @@ class StoreAPITests(TestCase):
 			format='json',
 		)
 		self.assertEqual(confirm.status_code, 200)
+		self.assertIn('access', confirm.data)
+		self.assertIn('refresh', confirm.data)
+
+		authed_after_reset = APIClient()
+		authed_after_reset.credentials(HTTP_AUTHORIZATION=f"Bearer {confirm.data['access']}")
+		self.assertEqual(authed_after_reset.get('/api/profile/').status_code, 200)
 
 		user.refresh_from_db()
 		self.assertTrue(user.check_password('Brand-New-Vault-8821!'))

@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, CheckCircle2, MailCheck } from "lucide-react";
 import { apiUrl } from "../utils/api";
+import { getPostLoginRoute, saveToken } from "../utils/auth";
+import { useNotifications } from "../context/NotificationContext";
+import { useToast } from "../context/ToastContext";
 import { usePageTitle } from "../utils/usePageTitle";
 import "../static/Login.css";
 
 const VerifyEmail = () => {
     const { uid, token } = useParams();
+    const navigate = useNavigate();
+    const { showToast } = useToast();
+    const { refreshNotifications } = useNotifications();
     const [status, setStatus] = useState("verifying");
     const [message, setMessage] = useState("Confirming your email verification link…");
+    const [redirectTarget, setRedirectTarget] = useState("/");
 
     usePageTitle("Verify Email");
 
@@ -24,8 +31,17 @@ const VerifyEmail = () => {
                 const data = await res.json();
                 if (!active) return;
                 if (res.ok) {
+                    if (data.access) {
+                        saveToken(data);
+                        refreshNotifications({ announceNew: false });
+                    }
+                    const target = getPostLoginRoute(data);
+                    setRedirectTarget(target);
                     setStatus("verified");
-                    setMessage(data.message || "Your email address is verified.");
+                    setMessage(
+                        data.message || "Email verified successfully. You are now signed in!"
+                    );
+                    showToast("Email verified! Signed in automatically.", "success");
                 } else {
                     setStatus("error");
                     setMessage(data.error || "This verification link is invalid or has expired.");
@@ -41,7 +57,15 @@ const VerifyEmail = () => {
         return () => {
             active = false;
         };
-    }, [uid, token]);
+    }, [uid, token, refreshNotifications, showToast]);
+
+    useEffect(() => {
+        if (status !== "verified") return;
+        const timer = setTimeout(() => {
+            navigate(redirectTarget, { replace: true });
+        }, 1200);
+        return () => clearTimeout(timer);
+    }, [status, navigate, redirectTarget]);
 
     return (
         <div className="login-page-wrap">
@@ -75,8 +99,11 @@ const VerifyEmail = () => {
                         <p>{message}</p>
                         {status !== "verifying" && (
                             <div className="auth-success-actions">
-                                <Link to="/login" className="btn btn-primary btn-full">
-                                    Continue to Sign In
+                                <Link
+                                    to={status === "verified" ? redirectTarget : "/login"}
+                                    className="btn btn-primary btn-full"
+                                >
+                                    {status === "verified" ? "Continue to LoyalKart" : "Back to Sign In"}
                                 </Link>
                             </div>
                         )}

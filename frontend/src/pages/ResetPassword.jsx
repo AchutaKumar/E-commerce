@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Lock } from "lucide-react";
 import { apiUrl } from "../utils/api";
+import { getPostLoginRoute, saveToken } from "../utils/auth";
+import { useNotifications } from "../context/NotificationContext";
 import { useToast } from "../context/ToastContext";
 import { usePageTitle } from "../utils/usePageTitle";
 import "../static/Login.css";
 
 const ResetPassword = () => {
     const { uid, token } = useParams();
+    const navigate = useNavigate();
     const { showToast } = useToast();
+    const { refreshNotifications } = useNotifications();
+    const [redirectTarget, setRedirectTarget] = useState("/");
 
     usePageTitle("Reset Password");
 
@@ -26,6 +31,14 @@ const ResetPassword = () => {
     const hasLetterAndNumber = /[A-Za-z]/.test(form.new_password) && /[0-9]/.test(form.new_password);
     const matchesConfirm =
         form.confirm_password.length > 0 && form.new_password === form.confirm_password;
+
+    useEffect(() => {
+        if (!completed) return;
+        const timer = setTimeout(() => {
+            navigate(redirectTarget, { replace: true });
+        }, 1200);
+        return () => clearTimeout(timer);
+    }, [completed, navigate, redirectTarget]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -54,8 +67,14 @@ const ResetPassword = () => {
             });
             const data = await res.json();
             if (res.ok) {
+                if (data.access) {
+                    saveToken(data);
+                    refreshNotifications({ announceNew: false });
+                }
+                const target = getPostLoginRoute(data);
+                setRedirectTarget(target);
                 setCompleted(true);
-                showToast("Password updated! You can now sign in.", "success");
+                showToast("Password updated! Signed in automatically.", "success");
             } else {
                 const detail =
                     data.error ||
@@ -95,10 +114,10 @@ const ResetPassword = () => {
                                 <CheckCircle2 size={24} aria-hidden="true" />
                             </div>
                             <h3>Password updated</h3>
-                            <p>Your password has been reset successfully. Sign in with your new credentials.</p>
+                            <p>Your password has been reset and you are signed in automatically. Redirecting…</p>
                             <div className="auth-success-actions">
-                                <Link to="/login" className="btn btn-primary btn-full">
-                                    Sign In Now
+                                <Link to={redirectTarget} className="btn btn-primary btn-full">
+                                    Continue to LoyalKart
                                 </Link>
                             </div>
                         </div>
