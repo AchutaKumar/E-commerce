@@ -10,6 +10,7 @@ from .models import (
     Product,
     ProductReview,
     ProductVariation,
+    DeliveryAddress,
     ReturnRequest,
     SellerNotification,
     StaffPermission,
@@ -61,3 +62,4 @@ admin.site.register(UserProfile)
 admin.site.register(OrderItem)
 admin.site.register(OrderStatusHistory)
 admin.site.register(SellerNotification)
+admin.site.register(DeliveryAddress)

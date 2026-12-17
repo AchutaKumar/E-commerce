@@ -14,6 +14,7 @@ import {
     ShieldCheck,
     Store,
     AlertCircle,
+    MapPin,
 } from "lucide-react";
 import { clearToken, getAccessToken, authFetch } from "../utils/auth.js";
 import { apiUrl } from "../utils/api.js";
@@ -22,6 +23,7 @@ import { useToast } from "../context/ToastContext.jsx";
 import { usePageTitle } from "../utils/usePageTitle.js";
 import { getWatchlist, WATCHLIST_EVENT } from "../utils/watchlist.js";
 import { ProfileSkeleton } from "../components/SkeletonLoader";
+import DeliveryAddressSection from "../components/DeliveryAddressSection.jsx";
 import "../static/Profile.css";
 
 const Profile = () => {
@@ -208,6 +210,15 @@ const Profile = () => {
                         <>
                             <button
                                 type="button"
+                                className={`nav-btn ${activeTab === "addresses" ? "active" : ""}`}
+                                onClick={() => setActiveTab("addresses")}
+                            >
+                                <MapPin size={17} aria-hidden="true" />
+                                <span>Delivery Addresses</span>
+                            </button>
+
+                            <button
+                                type="button"
                                 className={`nav-btn ${activeTab === "support" ? "active" : ""}`}
                                 onClick={() => setActiveTab("support")}
                             >
@@ -280,7 +291,13 @@ const Profile = () => {
                 <header className="profile-top-bar">
                     <div>
                         <p className="profile-kicker">ACCOUNT DASHBOARD</p>
-                        <h1>{activeTab === "overview" ? "My Account" : "Orders & Support"}</h1>
+                        <h1>
+                            {activeTab === "overview"
+                                ? "My Account"
+                                : activeTab === "addresses"
+                                  ? "Delivery Addresses"
+                                  : "Orders & Support"}
+                        </h1>
                     </div>
                     <button
                         type="button"
@@ -494,6 +511,10 @@ const Profile = () => {
                             </section>
                         </div>
                     </>
+                ) : activeTab === "addresses" ? (
+                    <section className="profile-section">
+                        <DeliveryAddressSection />
+                    </section>
                 ) : (
                     <div className="profile-content-grid">
                         <section className="profile-section">

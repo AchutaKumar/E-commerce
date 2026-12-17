@@ -37,6 +37,9 @@ urlpatterns = [
     path('seller/orders/', views.seller_orders),
     path('seller/orders/<int:pk>/status/', views.seller_update_order_status),
     path('profile/', views.get_profile),
+    path('addresses/', views.addresses_list_create),
+    path('addresses/<int:pk>/', views.address_detail),
+    path('addresses/<int:pk>/set-default/', views.address_set_default),
     # Admin Panel Section 1: Product & Inventory
     path('admin/catalog/', admin_views.admin_catalog_overview),
     path('admin/catalog/products/', admin_views.admin_product_create),

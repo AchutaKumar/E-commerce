@@ -17,6 +17,7 @@ from .models import (
     CartItem,
     Category,
     Coupon,
+    DeliveryAddress,
     FlashSale,
     Order,
     OrderItem,
@@ -356,6 +357,80 @@ class CartUpdateSerializer(serializers.Serializer):
 
 class CartRemoveSerializer(serializers.Serializer):
     item_id = serializers.IntegerField(min_value=1)
+
+
+class DeliveryAddressSerializer(serializers.ModelSerializer):
+    address_type_label = serializers.CharField(source='get_address_type_display', read_only=True)
+    formatted_address = serializers.SerializerMethodField()
+    alternate_mobile_number = serializers.CharField(max_length=20, required=False, allow_blank=True, default='')
+    landmark = serializers.CharField(max_length=180, required=False, allow_blank=True, default='')
+    is_default = serializers.BooleanField(required=False, default=False)
+
+    class Meta:
+        model = DeliveryAddress
+        fields = [
+            'id',
+            'full_name',
+            'mobile_number',
+            'alternate_mobile_number',
+            'house_flat_building',
+            'apartment_society',
+            'street_road',
+            'area_locality',
+            'landmark',
+            'country',
+            'state',
+            'city',
+            'district',
+            'pin_code',
+            'address_type',
+            'address_type_label',
+            'is_default',
+            'formatted_address',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'address_type_label', 'formatted_address', 'created_at', 'updated_at']
+
+    def get_formatted_address(self, obj):
+        return obj.format_full_address()
+
+    def validate_mobile_number(self, value):
+        return _validate_phone_value(value)
+
+    def validate_alternate_mobile_number(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            return ''
+        return _validate_phone_value(cleaned)
+
+    def validate_pin_code(self, value):
+        pin = (value or '').strip()
+        if not re.fullmatch(r'[A-Za-z0-9\s-]{4,12}', pin) or len(re.sub(r'\D', '', pin)) < 4:
+            raise serializers.ValidationError('Enter a valid PIN / Postal Code.')
+        return pin
+
+    def validate(self, attrs):
+        required_text_fields = [
+            'full_name',
+            'house_flat_building',
+            'apartment_society',
+            'street_road',
+            'area_locality',
+            'country',
+            'state',
+            'city',
+            'district',
+        ]
+        for field in required_text_fields:
+            if field in attrs:
+                cleaned = (attrs[field] or '').strip()
+                if not cleaned:
+                    raise serializers.ValidationError({field: 'This field cannot be blank.'})
+                attrs[field] = cleaned
+        if 'landmark' in attrs:
+            attrs['landmark'] = (attrs['landmark'] or '').strip()
+        return attrs
 
 
 class CheckoutSerializer(serializers.Serializer):

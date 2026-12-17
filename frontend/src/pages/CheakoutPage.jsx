@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
     ArrowLeft,
@@ -12,6 +12,7 @@ import {
     Smartphone,
     Wallet,
     Tag,
+    MapPin,
 } from "lucide-react";
 import { useCart } from "../context/CardContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -20,6 +21,7 @@ import { authFetch } from "../utils/auth.js";
 import { apiUrl } from "../utils/api.js";
 import { usePageTitle } from "../utils/usePageTitle.js";
 import ProductImage from "../components/ProductImage.jsx";
+import DeliveryAddressSection from "../components/DeliveryAddressSection.jsx";
 import "../static/CheakoutPage.css";
 
 function CheakoutPage() {
@@ -38,6 +40,7 @@ function CheakoutPage() {
         coupon_code: "",
     });
     const [storeConfig, setStoreConfig] = useState(null);
+    const [selectedAddress, setSelectedAddress] = useState(null);
     const [couponInput, setCouponInput] = useState("");
     const [appliedCoupon, setAppliedCoupon] = useState(null);
     const [couponStatus, setCouponStatus] = useState("");
@@ -45,6 +48,19 @@ function CheakoutPage() {
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState(null);
     const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+    const handleSelectAddress = useCallback((addr) => {
+        setSelectedAddress(addr || null);
+        setForm((prev) => ({
+            ...prev,
+            name: addr ? addr.full_name || "" : "",
+            address: addr ? addr.formatted_address || "" : "",
+            phone: addr ? addr.mobile_number || "" : "",
+        }));
+        if (addr) {
+            setMessage((prev) => (prev?.type === "error" ? null : prev));
+        }
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -94,6 +110,13 @@ function CheakoutPage() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (loading) return;
+        if (!selectedAddress || !form.address.trim() || !form.name.trim() || !form.phone.trim()) {
+            const errText = "Please add and select a delivery address before placing your order.";
+            setMessage({ type: "error", text: errText });
+            showToast(errText, "error");
+            return;
+        }
         setLoading(true);
         setMessage(null);
         try {
@@ -227,53 +250,45 @@ function CheakoutPage() {
             <div className="checkout-grid">
                 <div className="checkout-form-section">
                     <div className="checkout-panel">
-                        <h2>Shipping &amp; Payment Details</h2>
+                        <DeliveryAddressSection
+                            selectionMode
+                            selectedAddressId={selectedAddress?.id || null}
+                            onSelectAddress={handleSelectAddress}
+                            title="1. Delivery Address"
+                            subtitle="Select a saved address, manage defaults, or add a new delivery location."
+                        />
+                    </div>
+
+                    <div className="checkout-panel">
+                        <h2>2. Confirm Recipient &amp; Payment</h2>
                         <form onSubmit={handleSubmit} className="checkout-main-form">
-                            <div className="field-group">
-                                <label htmlFor="name" className="field-label">Full Name</label>
-                                <input
-                                    type="text"
-                                    id="name"
-                                    name="name"
-                                    autoComplete="name"
-                                    value={form.name}
-                                    onChange={handleInputChange}
-                                    required
-                                    className="field-input"
-                                    placeholder="Jane Doe"
-                                />
-                            </div>
-
-                            <div className="field-group">
-                                <label htmlFor="address" className="field-label">Delivery Address</label>
-                                <textarea
-                                    id="address"
-                                    name="address"
-                                    autoComplete="street-address"
-                                    value={form.address}
-                                    onChange={handleInputChange}
-                                    required
-                                    rows={3}
-                                    className="field-textarea"
-                                    placeholder="Street address, apartment/suite, city, postal code"
-                                />
-                            </div>
-
-                            <div className="field-group">
-                                <label htmlFor="phone" className="field-label">Phone Number</label>
-                                <input
-                                    type="tel"
-                                    id="phone"
-                                    name="phone"
-                                    autoComplete="tel"
-                                    value={form.phone}
-                                    onChange={handleInputChange}
-                                    required
-                                    className="field-input"
-                                    placeholder="+1 (555) 234-5678"
-                                />
-                                <span className="field-hint">Used by the courier for delivery updates.</span>
-                            </div>
+                            {selectedAddress ? (
+                                <div className="checkout-selected-summary" aria-label="Selected delivery summary">
+                                    <div className="checkout-summary-pin">
+                                        <MapPin size={16} aria-hidden="true" />
+                                    </div>
+                                    <div className="checkout-summary-copy">
+                                        <div className="checkout-summary-name-row">
+                                            <strong>Delivering to {selectedAddress.full_name}</strong>
+                                            <span className="address-type-badge">
+                                                {selectedAddress.address_type_label || selectedAddress.address_type}
+                                            </span>
+                                        </div>
+                                        <p>{selectedAddress.formatted_address}</p>
+                                        <span>
+                                            Mobile: {selectedAddress.mobile_number}
+                                            {selectedAddress.alternate_mobile_number
+                                                ? ` · Alt: ${selectedAddress.alternate_mobile_number}`
+                                                : ""}
+                                        </span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="status-banner warning" role="status">
+                                    <AlertCircle size={16} aria-hidden="true" />
+                                    <span>Select or add a saved delivery address above to complete checkout.</span>
+                                </div>
+                            )}
 
                             <div className="field-group">
                                 <span className="field-label">Payment Method</span>

@@ -1101,3 +1101,137 @@ class StoreAPITests(TestCase):
 		)
 		self.assertEqual(dismiss_res.status_code, 200)
 		self.assertEqual(len(self.client.get('/api/seller/products/').data['admin_notices']), 0)
+
+	def test_delivery_address_crud_default_and_checkout(self):
+		# Unauthenticated requests are rejected
+		self.assertEqual(APIClient().get('/api/addresses/').status_code, 401)
+
+		self.client.force_authenticate(user=self.user)
+
+		# Invalid mobile number & PIN code are rejected with validation errors
+		bad_res = self.client.post(
+			'/api/addresses/',
+			{
+				'full_name': 'Priya Sharma',
+				'mobile_number': '123',
+				'house_flat_building': 'Flat 402',
+				'apartment_society': 'Palm Meadows',
+				'street_road': 'MG Road',
+				'area_locality': 'Indiranagar',
+				'country': 'India',
+				'state': 'Karnataka',
+				'city': 'Bengaluru',
+				'district': 'Bengaluru Urban',
+				'pin_code': 'AB',
+				'address_type': 'home',
+			},
+			format='json',
+		)
+		self.assertEqual(bad_res.status_code, 400)
+		self.assertIn('mobile_number', bad_res.data)
+		self.assertIn('pin_code', bad_res.data)
+
+		# First address automatically becomes default
+		home_res = self.client.post(
+			'/api/addresses/',
+			{
+				'full_name': 'Priya Sharma',
+				'mobile_number': '+91 9876543210',
+				'alternate_mobile_number': '9123456789',
+				'house_flat_building': 'Flat 402, Tower B',
+				'apartment_society': 'Palm Meadows Residency',
+				'street_road': '100 Feet Road',
+				'area_locality': 'Indiranagar',
+				'landmark': 'Near Metro Station',
+				'country': 'India',
+				'state': 'Karnataka',
+				'city': 'Bengaluru',
+				'district': 'Bengaluru Urban',
+				'pin_code': '560038',
+				'address_type': 'home',
+				'is_default': False,
+			},
+			format='json',
+		)
+		self.assertEqual(home_res.status_code, 201)
+		self.assertTrue(home_res.data['is_default'])
+		self.assertEqual(home_res.data['address_type_label'], 'Home')
+		self.assertIn('Flat 402, Tower B', home_res.data['formatted_address'])
+		self.assertIn('560038', home_res.data['formatted_address'])
+		home_id = home_res.data['id']
+
+		# Second address defaults to False unless requested
+		work_res = self.client.post(
+			'/api/addresses/',
+			{
+				'full_name': 'Priya Sharma',
+				'mobile_number': '9876543210',
+				'house_flat_building': 'Suite 901',
+				'apartment_society': 'Prestige Tech Park',
+				'street_road': 'Outer Ring Road',
+				'area_locality': 'Marathahalli',
+				'country': 'India',
+				'state': 'Karnataka',
+				'city': 'Bengaluru',
+				'district': 'Bengaluru Urban',
+				'pin_code': '560103',
+				'address_type': 'work',
+				'is_default': False,
+			},
+			format='json',
+		)
+		self.assertEqual(work_res.status_code, 201)
+		self.assertFalse(work_res.data['is_default'])
+		work_id = work_res.data['id']
+
+		# Edit work address
+		patch_res = self.client.patch(
+			f'/api/addresses/{work_id}/',
+			{'house_flat_building': 'Suite 905, Wing C', 'landmark': 'Opposite EcoSpace'},
+			format='json',
+		)
+		self.assertEqual(patch_res.status_code, 200)
+		self.assertIn('Suite 905, Wing C', patch_res.data['formatted_address'])
+		self.assertIn('Near Opposite EcoSpace', patch_res.data['formatted_address'])
+
+		# Set work address as default flips previous default off
+		default_res = self.client.post(f'/api/addresses/{work_id}/set-default/')
+		self.assertEqual(default_res.status_code, 200)
+		self.assertTrue(default_res.data['is_default'])
+		list_res = self.client.get('/api/addresses/')
+		self.assertEqual(list_res.status_code, 200)
+		self.assertEqual(list_res.data[0]['id'], work_id)
+		self.assertFalse(next(a for a in list_res.data if a['id'] == home_id)['is_default'])
+
+		# Other user cannot inspect, edit, or delete this address
+		stranger = User.objects.create_user(username='stranger-addr', password='Password-123!')
+		stranger_client = APIClient()
+		stranger_client.force_authenticate(user=stranger)
+		self.assertEqual(stranger_client.get(f'/api/addresses/{work_id}/').status_code, 404)
+		self.assertEqual(stranger_client.delete(f'/api/addresses/{work_id}/').status_code, 404)
+
+		# Use selected address to place an order via existing checkout endpoint
+		self.client.post('/api/cart/add/', {'product_id': self.product.pk, 'quantity': 1}, format='json')
+		checkout_res = self.client.post(
+			'/api/orders/create/',
+			{
+				'name': default_res.data['full_name'],
+				'address': default_res.data['formatted_address'],
+				'phone': default_res.data['mobile_number'],
+				'payment_method': 'COD',
+			},
+			format='json',
+		)
+		self.assertEqual(checkout_res.status_code, 201)
+		created_order = self.client.get(f"/api/orders/{checkout_res.data['order_id']}/")
+		self.assertEqual(created_order.status_code, 200)
+		self.assertIn('Suite 905, Wing C', created_order.data['shipping_address'])
+		self.assertEqual(created_order.data['shipping_name'], 'Priya Sharma')
+		self.assertEqual(created_order.data['phone_number'], '9876543210')
+
+		# Deleting the current default address promotes remaining address to default
+		del_res = self.client.delete(f'/api/addresses/{work_id}/')
+		self.assertEqual(del_res.status_code, 200)
+		self.assertEqual(len(del_res.data['addresses']), 1)
+		self.assertEqual(del_res.data['addresses'][0]['id'], home_id)
+		self.assertTrue(del_res.data['addresses'][0]['is_default'])

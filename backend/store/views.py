@@ -22,6 +22,7 @@ from .models import (
     CartItem,
     Category,
     Coupon,
+    DeliveryAddress,
     Order,
     OrderItem,
     OrderNotification,
@@ -37,6 +38,7 @@ from .serializers import (
     CartUpdateSerializer,
     CategorySerializer,
     CheckoutSerializer,
+    DeliveryAddressSerializer,
     EmailVerificationConfirmSerializer,
     MyTokenObtainPairSerializer,
     OrderNotificationSerializer,
@@ -955,3 +957,85 @@ def seller_update_order_status(req, pk):
 
 class MyTokenObtainPairView(TokenObtainPairView):
     serializer_class = MyTokenObtainPairSerializer
+
+
+def _serializer_error_response(serializer):
+    first_err = next(iter(serializer.errors.values()))
+    msg = first_err[0] if isinstance(first_err, list) and first_err else str(first_err)
+    return Response({'error': str(msg), **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def addresses_list_create(req):
+    if req.method == 'GET':
+        addresses = DeliveryAddress.objects.filter(user=req.user)
+        return Response(DeliveryAddressSerializer(addresses, many=True).data)
+
+    serializer = DeliveryAddressSerializer(data=req.data)
+    if not serializer.is_valid():
+        return _serializer_error_response(serializer)
+
+    with transaction.atomic():
+        has_existing = DeliveryAddress.objects.filter(user=req.user).exists()
+        make_default = bool(serializer.validated_data.get('is_default', False)) or not has_existing
+        if make_default:
+            DeliveryAddress.objects.filter(user=req.user, is_default=True).update(is_default=False)
+        address = serializer.save(user=req.user, is_default=make_default)
+
+    return Response(DeliveryAddressSerializer(address).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def address_detail(req, pk):
+    address = DeliveryAddress.objects.filter(pk=pk, user=req.user).first()
+    if address is None:
+        return Response({'error': 'Delivery address not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    if req.method == 'GET':
+        return Response(DeliveryAddressSerializer(address).data)
+
+    if req.method == 'DELETE':
+        was_default = address.is_default
+        with transaction.atomic():
+            address.delete()
+            if was_default:
+                replacement = DeliveryAddress.objects.filter(user=req.user).first()
+                if replacement and not replacement.is_default:
+                    replacement.is_default = True
+                    replacement.save(update_fields=['is_default', 'updated_at'])
+        remaining = DeliveryAddress.objects.filter(user=req.user)
+        return Response({
+            'message': 'Delivery address removed.',
+            'addresses': DeliveryAddressSerializer(remaining, many=True).data,
+        })
+
+    partial = req.method == 'PATCH'
+    serializer = DeliveryAddressSerializer(address, data=req.data, partial=partial)
+    if not serializer.is_valid():
+        return _serializer_error_response(serializer)
+
+    with transaction.atomic():
+        make_default = serializer.validated_data.get('is_default', address.is_default)
+        if make_default:
+            DeliveryAddress.objects.filter(user=req.user, is_default=True).exclude(pk=address.pk).update(is_default=False)
+        updated = serializer.save(is_default=bool(make_default))
+
+    return Response(DeliveryAddressSerializer(updated).data)
+
+
+@api_view(['POST', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def address_set_default(req, pk):
+    address = DeliveryAddress.objects.filter(pk=pk, user=req.user).first()
+    if address is None:
+        return Response({'error': 'Delivery address not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    with transaction.atomic():
+        DeliveryAddress.objects.filter(user=req.user, is_default=True).exclude(pk=address.pk).update(is_default=False)
+        if not address.is_default:
+            address.is_default = True
+            address.save(update_fields=['is_default', 'updated_at'])
+
+    return Response(DeliveryAddressSerializer(address).data)

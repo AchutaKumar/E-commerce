@@ -366,3 +366,61 @@ class StaffPermission(models.Model):
     can_view_analytics = models.BooleanField(default=True)
     can_manage_settings = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.role_label}"
+
+
+class DeliveryAddress(models.Model):
+    ADDRESS_TYPE_CHOICES = [
+        ('home', 'Home'),
+        ('work', 'Work'),
+        ('other', 'Other'),
+    ]
+
+    user = models.ForeignKey(User, related_name='delivery_addresses', on_delete=models.CASCADE)
+    # Personal Information
+    full_name = models.CharField(max_length=150)
+    mobile_number = models.CharField(max_length=20)
+    alternate_mobile_number = models.CharField(max_length=20, blank=True, default='')
+    # Address Information
+    house_flat_building = models.CharField(max_length=180)
+    apartment_society = models.CharField(max_length=180)
+    street_road = models.CharField(max_length=180)
+    area_locality = models.CharField(max_length=180)
+    landmark = models.CharField(max_length=180, blank=True, default='')
+    # Location Information
+    country = models.CharField(max_length=100, default='India')
+    state = models.CharField(max_length=100)
+    city = models.CharField(max_length=100)
+    district = models.CharField(max_length=100)
+    pin_code = models.CharField(max_length=20)
+    # Preferences
+    address_type = models.CharField(max_length=16, choices=ADDRESS_TYPE_CHOICES, default='home')
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-is_default', '-updated_at', '-id']
+
+    def format_full_address(self):
+        line_parts = [
+            self.house_flat_building,
+            self.apartment_society,
+            self.street_road,
+            self.area_locality,
+        ]
+        if self.landmark:
+            line_parts.append(f"Near {self.landmark}")
+        location_parts = [
+            self.city,
+            self.district if self.district and self.district.lower() != (self.city or '').lower() else '',
+            f"{self.state} - {self.pin_code}" if self.pin_code else self.state,
+            self.country,
+        ]
+        parts = [p.strip() for p in [*line_parts, *location_parts] if p and p.strip()]
+        return ', '.join(parts)[:1000]
+
+    def __str__(self):
+        return f"{self.full_name} ({self.get_address_type_display()}) - {self.pin_code}"
