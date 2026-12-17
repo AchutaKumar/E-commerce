@@ -197,13 +197,94 @@
   text-decoration: underline;
 }
 
+.password-strength-box {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-elevated, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.password-strength-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.password-strength-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.password-strength-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.password-strength-label.tone-idle {
+  color: var(--color-muted);
+}
+
+.password-strength-label.tone-weak {
+  color: var(--color-danger, #dc2626);
+}
+
+.password-strength-label.tone-fair {
+  color: var(--color-warning, #d97706);
+}
+
+.password-strength-label.tone-good {
+  color: var(--color-primary, #1d4ed8);
+}
+
+.password-strength-label.tone-strong {
+  color: var(--color-success, #059669);
+}
+
+.password-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.strength-segment {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-border);
+  transition: background-color 180ms ease;
+}
+
+.strength-segment.is-filled.tone-weak {
+  background-color: var(--color-danger, #dc2626);
+}
+
+.strength-segment.is-filled.tone-fair {
+  background-color: var(--color-warning, #d97706);
+}
+
+.strength-segment.is-filled.tone-good {
+  background-color: var(--color-primary, #1d4ed8);
+}
+
+.strength-segment.is-filled.tone-strong {
+  background-color: var(--color-success, #059669);
+}
+
 .password-rules-list {
   list-style: none;
-  margin: -4px 0 4px;
+  margin: 2px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .password-rules-list li {
@@ -215,8 +296,25 @@
 }
 
 .password-rules-list li.is-met {
-  color: var(--color-success, #047857);
+  color: var(--color-success, #059669);
   font-weight: 600;
+}
+
+.password-match-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.password-match-hint.is-match {
+  color: var(--color-success, #059669);
+}
+
+.password-match-hint.is-mismatch {
+  color: var(--color-danger, #dc2626);
 }
 
 .auth-success-box {

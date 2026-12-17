@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Eye, EyeOff, AlertCircle, CheckCircle2, Circle, ShieldCheck } from "lucide-react";
 import { apiUrl } from "../utils/api";
+import { evaluatePasswordStrength } from "../utils/passwordStrength";
 import { useToast } from "../context/ToastContext";
 import { usePageTitle } from "../utils/usePageTitle";
 import "../static/Login.css";
@@ -27,15 +28,13 @@ const SignupPage = () => {
     usePageTitle("Create Account");
 
     const handleChange = (e) => {
-        setForm({ ...form, [e.target.name]: e.target.value });
+        const { name, value } = e.target;
+        setForm((prev) => ({ ...prev, [name]: value }));
     };
 
-    const hasLength = form.password.length >= 8;
-    const hasMixedChars = /[A-Za-z]/.test(form.password) && /[0-9]/.test(form.password);
-    const notMatchingEmailOrUser =
-        form.password.length > 0 &&
-        form.password.toLowerCase() !== form.username.trim().toLowerCase() &&
-        form.password.toLowerCase() !== form.email.trim().toLowerCase();
+    const strength = evaluatePasswordStrength(form.password, form.username, form.email);
+    const passwordsMatch = form.password2.length > 0 && form.password === form.password2;
+    const passwordsMismatch = form.password2.length > 0 && form.password !== form.password2;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -52,8 +51,13 @@ const SignupPage = () => {
             return;
         }
 
-        if (!hasLength) {
-            setMsg("Password must be at least 8 characters long.");
+        if (!strength.isStrongEnough) {
+            const firstUnmet = strength.checks.find((c) => !c.met);
+            setMsg(
+                firstUnmet
+                    ? `Password requirement not met: ${firstUnmet.label}.`
+                    : "Please choose a stronger password meeting all requirements."
+            );
             return;
         }
 
@@ -216,10 +220,11 @@ const SignupPage = () => {
                                     id="password"
                                     name="password"
                                     autoComplete="new-password"
-                                    placeholder="At least 8 characters"
+                                    placeholder="Use upper, lower, number & symbol"
                                     value={form.password}
                                     onChange={handleChange}
                                     required
+                                    aria-describedby="password-strength-meter"
                                     className="field-input password-input"
                                 />
                                 <button
@@ -230,6 +235,46 @@ const SignupPage = () => {
                                 >
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
+                            </div>
+
+                            <div
+                                id="password-strength-meter"
+                                className={`password-strength-box tone-${strength.tone}`}
+                                aria-live="polite"
+                            >
+                                <div className="password-strength-header">
+                                    <span className="password-strength-title">
+                                        <ShieldCheck size={14} aria-hidden="true" />
+                                        Password strength
+                                    </span>
+                                    <strong className={`password-strength-label tone-${strength.tone}`}>
+                                        {strength.label}
+                                    </strong>
+                                </div>
+
+                                <div className="password-strength-bars" aria-hidden="true">
+                                    {[1, 2, 3, 4].map((segment) => (
+                                        <span
+                                            key={segment}
+                                            className={`strength-segment ${
+                                                strength.level >= segment ? `is-filled tone-${strength.tone}` : ""
+                                            }`}
+                                        />
+                                    ))}
+                                </div>
+
+                                <ul className="password-rules-list" aria-label="Password requirements">
+                                    {strength.checks.map((rule) => (
+                                        <li key={rule.key} className={rule.met ? "is-met" : ""}>
+                                            {rule.met ? (
+                                                <CheckCircle2 size={13} aria-hidden="true" />
+                                            ) : (
+                                                <Circle size={13} aria-hidden="true" />
+                                            )}
+                                            <span>{rule.label}</span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
                         </div>
 
@@ -256,22 +301,17 @@ const SignupPage = () => {
                                     {showPassword2 ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
                             </div>
+                            {passwordsMatch && (
+                                <span className="password-match-hint is-match">
+                                    <CheckCircle2 size={13} aria-hidden="true" /> Passwords match
+                                </span>
+                            )}
+                            {passwordsMismatch && (
+                                <span className="password-match-hint is-mismatch">
+                                    <AlertCircle size={13} aria-hidden="true" /> Passwords do not match
+                                </span>
+                            )}
                         </div>
-
-                        <ul className="password-rules-list" aria-label="Password requirements">
-                            <li className={hasLength ? "is-met" : ""}>
-                                <CheckCircle2 size={13} aria-hidden="true" />
-                                <span>At least 8 characters</span>
-                            </li>
-                            <li className={hasMixedChars ? "is-met" : ""}>
-                                <CheckCircle2 size={13} aria-hidden="true" />
-                                <span>Letters and numbers</span>
-                            </li>
-                            <li className={notMatchingEmailOrUser ? "is-met" : ""}>
-                                <CheckCircle2 size={13} aria-hidden="true" />
-                                <span>Not identical to your email or username</span>
-                            </li>
-                        </ul>
 
                         {msg && (
                             <div className={`status-banner ${isSuccess ? "success" : "error"}`} role="status">
