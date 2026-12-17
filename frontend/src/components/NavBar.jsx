@@ -104,7 +104,9 @@ const NavBar = () => {
     const isLoggedIn = isAuthenticated();
     const isAdmin = isAdminUser();
     const isSeller = isSellerUser();
+    const isAdminOnly = isLoggedIn && isAdmin;
     const isSellerOnly = isLoggedIn && isSeller && !isAdmin;
+    const isRestrictedWorkspace = isAdminOnly || isSellerOnly;
 
     const handleLogout = () => {
         clearToken();
@@ -145,23 +147,35 @@ const NavBar = () => {
         <header className="navbar-wrapper">
             <div className="announcement-bar">
                 <p>
-                    {isSellerOnly
-                        ? "LoyalKart Seller Center · Manage your catalog, stock levels, and buyer dispatch"
-                        : storeConfig?.announcement_text ||
-                          "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
+                    {isAdminOnly
+                        ? "LoyalKart Admin Workspace · Store Operations & Control Center"
+                        : isSellerOnly
+                            ? "LoyalKart Seller Center · Manage your catalog, stock levels, and buyer dispatch"
+                            : storeConfig?.announcement_text ||
+                              "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
                 </p>
             </div>
             <nav className="navbar" aria-label="Primary">
                 <Link
-                    to={isSellerOnly ? "/seller" : "/"}
+                    to={isAdminOnly ? "/admin" : isSellerOnly ? "/seller" : "/"}
                     className="navbar-logo"
-                    aria-label={isSellerOnly ? "LoyalKart Seller Center" : "LoyalKart Home"}
+                    aria-label={isAdminOnly ? "LoyalKart Admin Workspace" : isSellerOnly ? "LoyalKart Seller Center" : "LoyalKart Home"}
                 >
                     <span className="navbar-logo-mark" aria-hidden="true">LK</span>
                     <span>LoyalKart</span>
                 </Link>
 
-                {isSellerOnly ? (
+                {isAdminOnly ? (
+                    <div className="navbar-links" aria-label="Admin workspace navigation">
+                        <Link
+                            to="/admin"
+                            className={`navbar-link${location.pathname.startsWith("/admin") ? " active" : ""}`}
+                        >
+                            <ShieldCheck size={15} aria-hidden="true" />
+                            <span>Admin Workspace</span>
+                        </Link>
+                    </div>
+                ) : isSellerOnly ? (
                     <div className="navbar-links" aria-label="Seller workspace navigation">
                         <Link
                             to="/seller"
@@ -215,7 +229,7 @@ const NavBar = () => {
                     </div>
                 )}
 
-                {!isSellerOnly && (
+                {!isRestrictedWorkspace && (
                     <form
                         className={`navbar-search ${isMobileSearchOpen ? "mobile-open" : ""}`}
                         onSubmit={handleSearch}
@@ -263,7 +277,7 @@ const NavBar = () => {
                 )}
 
                 <div className="navbar-right">
-                    {!isSellerOnly && (
+                    {!isRestrictedWorkspace && (
                         <button
                             type="button"
                             className="navbar-icon-btn mobile-search-toggle"
@@ -276,7 +290,7 @@ const NavBar = () => {
 
                     {isLoggedIn ? (
                         <>
-                            {!isSellerOnly && (
+                            {!isRestrictedWorkspace && (
                                 <div className="navbar-notif-wrap" ref={notifRef}>
                                 <button
                                     type="button"
@@ -344,7 +358,7 @@ const NavBar = () => {
                                 </div>
                             )}
 
-                            {!isSellerOnly && (
+                            {!isRestrictedWorkspace && (
                                 <Link
                                     to="/cart"
                                     className="navbar-icon-btn navbar-cart"
@@ -358,27 +372,20 @@ const NavBar = () => {
                                 </Link>
                             )}
 
-                            {isAdmin && (
-                                <Link
-                                    to="/admin"
-                                    className="navbar-btn-ghost navbar-admin-link"
-                                    title="Open 6-Section Admin Control Center"
-                                >
-                                    <ShieldCheck size={15} aria-hidden="true" />
-                                    <span>Admin</span>
-                                </Link>
+                            {!isAdminOnly && (
+                                <>
+                                    <div className="navbar-divider" aria-hidden="true" />
+
+                                    <Link
+                                        to="/profile"
+                                        className="navbar-avatar"
+                                        aria-label="My Account Profile"
+                                        title="My Account"
+                                    >
+                                        <User size={17} />
+                                    </Link>
+                                </>
                             )}
-
-                            <div className="navbar-divider" aria-hidden="true" />
-
-                            <Link
-                                to="/profile"
-                                className="navbar-avatar"
-                                aria-label="My Account Profile"
-                                title="My Account"
-                            >
-                                <User size={17} />
-                            </Link>
 
                             <button
                                 type="button"

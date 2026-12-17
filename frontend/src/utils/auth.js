@@ -97,6 +97,10 @@ export const isSellerOnlyUser = () => {
     return isAuthenticated() && isSellerUser() && !isAdminUser();
 };
 
+export const isAdminSession = () => {
+    return isAuthenticated() && isAdminUser();
+};
+
 export const getPostLoginRoute = (authData) => {
     if (authData?.is_staff) return '/admin';
     if (authData?.is_seller && !authData?.is_staff) return '/seller';

@@ -1,5 +1,5 @@
 import { createContext, useState, useContext, useEffect, useRef, useCallback } from "react";
-import { authFetch, getAccessToken, isAuthenticated } from "../utils/auth";
+import { authFetch, getAccessToken, isAdminUser, isAuthenticated } from "../utils/auth";
 import { apiUrl } from "../utils/api";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "./ToastContext";
@@ -79,7 +79,7 @@ export const CartProvider = ({ children }) => {
     const token = getAccessToken();
     useEffect(() => {
         let cancelled = false;
-        if (isAuthenticated()) {
+        if (isAuthenticated() && !isAdminUser()) {
             cartLoadedRef.current = false;
             (async () => {
                 if (!cancelled) {

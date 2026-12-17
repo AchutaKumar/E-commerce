@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail, Clock, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext.jsx';
-import { isSellerOnlyUser } from '../utils/auth.js';
+import { isAdminSession, isSellerOnlyUser } from '../utils/auth.js';
 import '../static/Footer.css';
 
 export default function Footer() {
   const { showToast } = useToast();
   const [subscribedEmail, setSubscribedEmail] = useState('');
+  const isAdminOnly = isAdminSession();
   const isSellerOnly = isSellerOnlyUser();
 
   const handleSubscribe = (e) => {
@@ -18,6 +19,21 @@ export default function Footer() {
     showToast(`Subscribed ${email} to the LoyalKart edit.`, 'success');
     e.target.reset();
   };
+
+  if (isAdminOnly) {
+    return (
+      <footer className="footer">
+        <div className="footer-bottom">
+          <div className="footer-bottom-inner">
+            <p>&copy; {new Date().getFullYear()} LoyalKart Admin Workspace &middot; Store Operations</p>
+            <div className="payment-methods">
+              <Link to="/admin" className="payment-badge">Admin Workspace</Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   if (isSellerOnly) {
     return (

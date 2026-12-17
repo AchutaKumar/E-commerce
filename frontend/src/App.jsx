@@ -27,11 +27,16 @@ import { CartProvider } from "./context/CardContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { useEffect } from "react";
-import { getAccessToken, clearToken, isSellerOnlyUser, saveAdminPermissions } from "./utils/auth";
+import { getAccessToken, clearToken, isAdminSession, isSellerOnlyUser, saveAdminPermissions } from "./utils/auth";
 import { apiUrl } from "./utils/api";
 
 const CustomerRoute = () => {
+  if (isAdminSession()) return <Navigate to="/admin" replace />;
   return isSellerOnlyUser() ? <Navigate to="/seller" replace /> : <Outlet />;
+};
+
+const NonAdminRoute = () => {
+  return isAdminSession() ? <Navigate to="/admin" replace /> : <Outlet />;
 };
 
 const App = () => {
@@ -105,8 +110,10 @@ const App = () => {
                   <Route path="/verify-email/:uid/:token" element={<VerifyEmail />} />
 
                   <Route element={<PrivateRouter />}>
-                    <Route path="/profile" element={<Profile />} />
-                    <Route path="/seller" element={<SellerHub />} />
+                    <Route element={<NonAdminRoute />}>
+                      <Route path="/profile" element={<Profile />} />
+                      <Route path="/seller" element={<SellerHub />} />
+                    </Route>
                   </Route>
 
                   <Route element={<AdminRouter />}>
