@@ -109,11 +109,12 @@ const NavBar = () => {
     const isRestrictedWorkspace = isAdminOnly || isSellerOnly;
 
     const handleLogout = () => {
+        const redirectToStoreHome = isAdmin || isSeller;
         clearToken();
         clearCart();
         setIsNotifOpen(false);
         showToast("Signed out successfully.", "info");
-        navigate("/login");
+        navigate(redirectToStoreHome ? "/" : "/login", { replace: true });
     };
 
     const handleSearch = (e) => {

@@ -46,10 +46,11 @@ const Profile = () => {
     const bagCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
     const handleLogout = () => {
+        const redirectToStoreHome = Boolean(profileData?.is_seller || profileData?.is_staff);
         clearToken();
         clearCart();
         showToast("Signed out successfully.", "info");
-        navigate("/login");
+        navigate(redirectToStoreHome ? "/" : "/login", { replace: true });
     };
 
     useEffect(() => {
