@@ -355,7 +355,7 @@ const AdminSection6Settings = () => {
 
                     <div className="admin-form-grid">
                         <div className="field-group">
-                            <label className="field-label">Free Shipping Threshold ($)</label>
+                            <label className="field-label">Free Shipping Threshold (₹)</label>
                             <input
                                 type="number"
                                 step="0.01"
@@ -368,7 +368,7 @@ const AdminSection6Settings = () => {
                             />
                         </div>
                         <div className="field-group">
-                            <label className="field-label">Flat Shipping Rate ($)</label>
+                            <label className="field-label">Flat Shipping Rate (₹)</label>
                             <input
                                 type="number"
                                 step="0.01"
@@ -381,7 +381,7 @@ const AdminSection6Settings = () => {
                             />
                         </div>
                         <div className="field-group">
-                            <label className="field-label">Shipping Rate per kg ($)</label>
+                            <label className="field-label">Shipping Rate per kg (₹)</label>
                             <input
                                 type="number"
                                 step="0.01"

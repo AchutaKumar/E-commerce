@@ -179,7 +179,7 @@ const AdminSection3Customers = () => {
                                 <div><strong>Email:</strong> {selectedCustomer.email || "—"}</div>
                                 <div><strong>Phone:</strong> {selectedCustomer.phone_number || "—"}</div>
                                 <div><strong>Latest Address:</strong> {selectedCustomer.latest_address || "No orders shipped yet"}</div>
-                                <div><strong>Lifetime Spend:</strong> ${selectedCustomer.total_spent} ({selectedCustomer.orders_count} orders)</div>
+                                <div><strong>Lifetime Spend:</strong> ₹{selectedCustomer.total_spent} ({selectedCustomer.orders_count} orders)</div>
                             </div>
 
                             <div className="admin-moderation-bar">
@@ -238,7 +238,7 @@ const AdminSection3Customers = () => {
                                                     <td>#{o.id}</td>
                                                     <td><code>{o.tracking_number}</code></td>
                                                     <td>{o.status_label}</td>
-                                                    <td>${o.total_amount}</td>
+                                                    <td>₹{o.total_amount}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -271,7 +271,7 @@ const AdminSection3Customers = () => {
                                                     <div className="admin-muted-text">{c.email}</div>
                                                 </td>
                                                 <td>
-                                                    <strong>${c.total_spent}</strong>
+                                                    <strong>₹{c.total_spent}</strong>
                                                     <div className="admin-muted-text">{c.orders_count} orders</div>
                                                 </td>
                                                 <td>

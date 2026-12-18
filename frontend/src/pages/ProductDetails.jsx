@@ -90,11 +90,6 @@ function ProductDetail() {
             showToast(`${product?.name || "This item"} is out of stock.`, "error");
             return;
         }
-        if (!isAuthenticated()) {
-            showToast("Please sign in to add items to your bag.", "info");
-            navigate("/login");
-            return;
-        }
         const added = await addToCart(product, quantity);
         if (added) {
             setAddedToCart(true);
@@ -227,7 +222,7 @@ function ProductDetail() {
                         </div>
                         <h1 className="product-detail-title">{product.name}</h1>
                         <div className="product-detail-price-section">
-                            <p className="product-detail-price">${parseFloat(product.price).toFixed(2)}</p>
+                            <p className="product-detail-price">&#8377;{parseFloat(product.price).toFixed(2)}</p>
                             <span
                                 className={`product-detail-availability ${
                                     outOfStock ? "is-oos" : isLowStock ? "is-low" : ""
@@ -292,7 +287,7 @@ function ProductDetail() {
                         </div>
                         <div className="spec-item">
                             <span className="spec-label">Shipping</span>
-                            <span className="spec-value">Free over $50</span>
+                            <span className="spec-value">Free over ₹50</span>
                         </div>
                         <div className="spec-item">
                             <span className="spec-label">Returns</span>

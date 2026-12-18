@@ -317,7 +317,7 @@ function OrderTracking() {
                                         </div>
                                         <div className="order-summary-meta">
                                             <span>{order.tracking_number || "Pending tracking"}</span>
-                                            <span>${parseFloat(order.total_amount).toFixed(2)}</span>
+                                            <span>₹{parseFloat(order.total_amount).toFixed(2)}</span>
                                         </div>
                                         <div className="order-summary-date">
                                             Placed {formatDateTime(order.created_at)}
@@ -376,7 +376,7 @@ function OrderTracking() {
 
                                     <div className="order-meta-cell">
                                         <span className="meta-label">Total</span>
-                                        <strong>${parseFloat(selectedOrder.total_amount).toFixed(2)}</strong>
+                                        <strong>₹{parseFloat(selectedOrder.total_amount).toFixed(2)}</strong>
                                     </div>
                                 </div>
 
@@ -479,11 +479,11 @@ function OrderTracking() {
                                                 <div className="order-item-mini-info">
                                                     <strong>{item.product_name}</strong>
                                                     <span>
-                                                        Qty {item.quantity} &times; ${parseFloat(item.price).toFixed(2)}
+                                                        Qty {item.quantity} &times; ₹{parseFloat(item.price).toFixed(2)}
                                                     </span>
                                                 </div>
                                                 <span className="order-item-mini-total">
-                                                    ${parseFloat(item.subtotal).toFixed(2)}
+                                                    ₹{parseFloat(item.subtotal).toFixed(2)}
                                                 </span>
                                             </Link>
                                         ))}

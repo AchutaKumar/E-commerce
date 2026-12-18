@@ -429,7 +429,7 @@ def admin_return_detail(req, pk):
             create_status_event_and_notify(
                 ret.order,
                 Order.STATUS_CANCELLED,
-                note=f'Refund of ${ret.refund_amount:.2f} processed.',
+                note=f'Refund of ₹{ret.refund_amount:.2f} processed.',
             )
 
     return Response(ReturnRequestSerializer(ret).data)
@@ -1046,7 +1046,7 @@ def validate_coupon_code(req):
         return Response({'error': 'This promo code has expired.'}, status=status.HTTP_400_BAD_REQUEST)
     if subtotal < coupon.min_order_amount:
         return Response(
-            {'error': f'Minimum order of ${coupon.min_order_amount:.2f} required for {coupon.code}.'},
+            {'error': f'Minimum order of ₹{coupon.min_order_amount:.2f} required for {coupon.code}.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

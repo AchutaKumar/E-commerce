@@ -349,7 +349,7 @@ const AdminSection2Orders = () => {
                                                     <small className="admin-muted-text">{order.phone_number}</small>
                                                 </td>
                                                 <td>
-                                                    <strong>${Number(order.total_amount).toFixed(2)}</strong>
+                                                    <strong>₹{Number(order.total_amount).toFixed(2)}</strong>
                                                     {order.coupon_code && (
                                                         <div className="admin-muted-text">Code: {order.coupon_code}</div>
                                                     )}
@@ -418,7 +418,7 @@ const AdminSection2Orders = () => {
                                 <option value="">Choose order...</option>
                                 {orders.map((o) => (
                                     <option key={o.id} value={o.id}>
-                                        #{o.id} — {o.customer_username} (${o.total_amount})
+                                        #{o.id} — {o.customer_username} (₹{o.total_amount})
                                     </option>
                                 ))}
                             </select>
@@ -478,7 +478,7 @@ const AdminSection2Orders = () => {
                                                     <div className="admin-muted-text">{ret.tracking_number}</div>
                                                 </td>
                                                 <td>{ret.reason}</td>
-                                                <td>${Number(ret.refund_amount || 0).toFixed(2)}</td>
+                                                <td>₹{Number(ret.refund_amount || 0).toFixed(2)}</td>
                                                 <td>
                                                     <span className="admin-pill">
                                                         {ret.status} {ret.restocked ? "· Restocked" : ""}
@@ -592,7 +592,7 @@ const AdminSection2Orders = () => {
                                                 <td>{item.product_name}</td>
                                                 <td>{item.quantity}</td>
                                                 {documentPreview.document_type === "invoice" && (
-                                                    <td>${Number(item.price).toFixed(2)}</td>
+                                                    <td>₹{Number(item.price).toFixed(2)}</td>
                                                 )}
                                             </tr>
                                         ))}
@@ -603,7 +603,7 @@ const AdminSection2Orders = () => {
                             {documentPreview.document_type === "invoice" && (
                                 <div className="doc-totals-box">
                                     <p>Tax Rate: {documentPreview.tax_rate_percent}%</p>
-                                    <p>Total Paid: <strong>${Number(documentPreview.order.total_amount).toFixed(2)}</strong></p>
+                                    <p>Total Paid: <strong>₹{Number(documentPreview.order.total_amount).toFixed(2)}</strong></p>
                                 </div>
                             )}
                         </div>

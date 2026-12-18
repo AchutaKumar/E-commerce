@@ -62,14 +62,14 @@ const ShippingInfo = () => {
                             <span className="tier-name">Standard Shipping</span>
                             <strong className="tier-price">
                                 {storeConfig?.free_shipping_threshold
-                                    ? `Free over $${storeConfig.free_shipping_threshold}`
-                                    : "Free over $50"}
+                                    ? `Free over ₹${storeConfig.free_shipping_threshold}`
+                                    : "Free over ₹50"}
                             </strong>
-                            <span className="tier-eta">Flat rate: ${storeConfig?.flat_shipping_rate || "5.99"}</span>
+                            <span className="tier-eta">Flat rate: ₹{storeConfig?.flat_shipping_rate || "5.99"}</span>
                         </div>
                         <div className="shipping-tier-card">
                             <span className="tier-name">Expedited Shipping</span>
-                            <strong className="tier-price">$12.99</strong>
+                            <strong className="tier-price">₹12.99</strong>
                             <span className="tier-eta">2–3 business days</span>
                         </div>
                         <div className="shipping-tier-card">

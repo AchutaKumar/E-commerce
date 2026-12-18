@@ -25,6 +25,8 @@ export const getAdminPermissions = () => {
     return isAdminUser() ? DEFAULT_STAFF_PERMISSIONS : {};
 };
 
+export const AUTH_CHANGED_EVENT = 'loyalkart-auth-changed';
+
 export const saveToken = (token) => {
     if (token && token.access) {
         localStorage.setItem('access_token', token.access);
@@ -41,6 +43,7 @@ export const saveToken = (token) => {
     if (token && token.permissions !== undefined) {
         saveAdminPermissions(token.permissions);
     }
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 };
 
 export const clearToken = () => {
@@ -49,6 +52,7 @@ export const clearToken = () => {
     localStorage.removeItem('is_staff');
     localStorage.removeItem('is_seller');
     localStorage.removeItem('admin_permissions');
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 };
 
 export const getAccessToken = () => {

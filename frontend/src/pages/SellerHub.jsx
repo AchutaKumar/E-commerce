@@ -5,7 +5,7 @@ import {
     ArrowLeft,
     BellRing,
     CheckCircle2,
-    DollarSign,
+    IndianRupee,
     Edit3,
     ExternalLink,
     Package,
@@ -556,11 +556,11 @@ function SellerHub() {
                     </div>
                     <div className="seller-kpi-card">
                         <div className="seller-kpi-icon">
-                            <DollarSign size={18} aria-hidden="true" />
+                            <IndianRupee size={18} aria-hidden="true" />
                         </div>
                         <div>
                             <span>Seller Sales</span>
-                            <strong>${parseFloat(stats.total_revenue || 0).toFixed(2)}</strong>
+                            <strong>₹{parseFloat(stats.total_revenue || 0).toFixed(2)}</strong>
                         </div>
                     </div>
                 </section>
@@ -700,7 +700,7 @@ function SellerHub() {
                                         <div className="seller-product-body">
                                             <div className="seller-product-head">
                                                 <h3>{product.name}</h3>
-                                                <strong>${parseFloat(product.price).toFixed(2)}</strong>
+                                                <strong>₹{parseFloat(product.price).toFixed(2)}</strong>
                                             </div>
                                             <p className="seller-product-desc">
                                                 {product.description || "No description provided yet."}
@@ -799,7 +799,7 @@ function SellerHub() {
 
                                 <div className="seller-three-col">
                                     <div className="field-group">
-                                        <label htmlFor="seller-prod-price" className="field-label">Price ($)</label>
+                                        <label htmlFor="seller-prod-price" className="field-label">Price (₹)</label>
                                         <input
                                             id="seller-prod-price"
                                             type="number"
@@ -988,7 +988,7 @@ function SellerHub() {
                                                         Buyer: <strong>{order.shipping_name || order.customer_username}</strong>{" "}
                                                         &middot; Tracking: <strong>{order.tracking_number || "Assigning"}</strong>{" "}
                                                         &middot; Your Subtotal:{" "}
-                                                        <strong>${parseFloat(order.seller_subtotal || order.total_amount).toFixed(2)}</strong>
+                                                        <strong>₹{parseFloat(order.seller_subtotal || order.total_amount).toFixed(2)}</strong>
                                                     </p>
                                                     {order.shipping_address && (
                                                         <p className="seller-order-address">
@@ -1012,7 +1012,7 @@ function SellerHub() {
                                                         <span>
                                                             <strong>{item.quantity}×</strong> {item.product_name}
                                                         </span>
-                                                        <span>${parseFloat(item.subtotal || item.price).toFixed(2)}</span>
+                                                        <span>₹{parseFloat(item.subtotal || item.price).toFixed(2)}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -1167,7 +1167,7 @@ function SellerHub() {
 
                             <div className="seller-three-col">
                                 <div className="field-group">
-                                    <label htmlFor="edit-prod-price" className="field-label">Price ($)</label>
+                                    <label htmlFor="edit-prod-price" className="field-label">Price (₹)</label>
                                     <input
                                         id="edit-prod-price"
                                         type="number"

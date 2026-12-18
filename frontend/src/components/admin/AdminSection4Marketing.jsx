@@ -237,7 +237,7 @@ const AdminSection4Marketing = () => {
                                 onChange={(e) => setCouponForm({ ...couponForm, discount_type: e.target.value })}
                             >
                                 <option value="percent">Percentage Discount (%)</option>
-                                <option value="fixed">Fixed Amount ($)</option>
+                                <option value="fixed">Fixed Amount (₹)</option>
                                 <option value="bogo">Buy One Get One (BOGO)</option>
                                 <option value="free_shipping">Free Shipping</option>
                             </select>
@@ -254,7 +254,7 @@ const AdminSection4Marketing = () => {
                             />
                         </div>
                         <div className="field-group">
-                            <label className="field-label">Minimum Order Amount ($)</label>
+                            <label className="field-label">Minimum Order Amount (₹)</label>
                             <input
                                 type="number"
                                 step="0.01"
@@ -301,12 +301,12 @@ const AdminSection4Marketing = () => {
                                                     {c.discount_type === "percent"
                                                         ? `${c.discount_value}% off`
                                                         : c.discount_type === "fixed"
-                                                        ? `$${c.discount_value} off`
+                                                        ? `₹${c.discount_value} off`
                                                         : c.discount_type === "bogo"
                                                         ? "BOGO (50% promo)"
                                                         : "Free Shipping"}
                                                 </td>
-                                                <td>${Number(c.min_order_amount).toFixed(2)}</td>
+                                                <td>₹{Number(c.min_order_amount).toFixed(2)}</td>
                                                 <td>
                                                     <span className={`admin-pill ${c.is_active ? "is-success" : ""}`}>
                                                         {c.is_active ? "Active" : "Paused"}
@@ -483,7 +483,7 @@ const AdminSection4Marketing = () => {
                                                 {cart.items.map((it) => `${it.product_name} ×${it.quantity}`).join(", ")}
                                                 )
                                             </td>
-                                            <td><strong>${cart.subtotal}</strong></td>
+                                            <td><strong>₹{cart.subtotal}</strong></td>
                                             <td>{cart.reminder_count}</td>
                                             <td>
                                                 <button

@@ -33,11 +33,6 @@ function ProductCard({ product }) {
             showToast(`${product.name} is currently out of stock.`, "error");
             return;
         }
-        if (!isAuthenticated()) {
-            showToast("Please sign in to add items to your bag.", "info");
-            navigate("/login");
-            return;
-        }
         const ok = await addToCart(product);
         if (ok) {
             setJustAdded(true);
@@ -93,7 +88,7 @@ function ProductCard({ product }) {
                     )}
                     <h2 className="pc-name">{product.name}</h2>
                     <div className="pc-bottom">
-                        <p className="pc-price">${parseFloat(product.price).toFixed(2)}</p>
+                        <p className="pc-price">&#8377;{parseFloat(product.price).toFixed(2)}</p>
                         <button
                             type="button"
                             className={`pc-cart-btn ${inBag || justAdded ? "is-added" : ""} ${outOfStock ? "is-disabled" : ""}`}

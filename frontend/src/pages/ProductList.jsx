@@ -188,7 +188,7 @@ function ProductList() {
                                         <strong>{featuredProduct.name}</strong>
                                     </div>
                                     <span className="landing-caption-price">
-                                        ${parseFloat(featuredProduct.price).toFixed(2)} &rarr;
+                                        ₹{parseFloat(featuredProduct.price).toFixed(2)} &rarr;
                                     </span>
                                 </Link>
                             )}
@@ -198,7 +198,7 @@ function ProductList() {
                     <section className="store-assurances" aria-label="Store guarantees">
                         <div className="assurance-item">
                             <Truck size={16} aria-hidden="true" />
-                            <span>Free shipping over $50</span>
+                            <span>Free shipping over ₹50</span>
                         </div>
                         <div className="assurance-item">
                             <RotateCcw size={16} aria-hidden="true" />

@@ -94,9 +94,9 @@ const App = () => {
                     <Route path="/about" element={<About />} />
                     <Route path="/shipping-info" element={<ShippingInfo />} />
                     <Route path="/saved-items" element={<SavedItems />} />
+                    <Route path="/cart" element={<CartPage />} />
 
                     <Route element={<PrivateRouter />}>
-                      <Route path="/cart" element={<CartPage />} />
                       <Route path="/checkout" element={<CheakoutPage />} />
                       <Route path="/orders" element={<OrderTracking />} />
                       <Route path="/orders/:id" element={<OrderTracking />} />

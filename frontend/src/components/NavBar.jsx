@@ -153,7 +153,7 @@ const NavBar = () => {
                         : isSellerOnly
                             ? "LoyalKart Seller Center · Manage your catalog, stock levels, and buyer dispatch"
                             : storeConfig?.announcement_text ||
-                              "Complimentary standard shipping on orders over $50 · 30-day easy returns"}
+                              "Complimentary standard shipping on orders over ₹50 · 30-day easy returns"}
                 </p>
             </div>
             <nav className="navbar" aria-label="Primary">
@@ -289,6 +289,20 @@ const NavBar = () => {
                         </button>
                     )}
 
+                    {!isRestrictedWorkspace && (
+                        <Link
+                            to="/cart"
+                            className="navbar-icon-btn navbar-cart"
+                            aria-label={`Shopping bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
+                            title="Shopping Bag"
+                        >
+                            <ShoppingBag size={18} />
+                            {cartCount > 0 && (
+                                <span className="navbar-cart-badge">{cartCount}</span>
+                            )}
+                        </Link>
+                    )}
+
                     {isLoggedIn ? (
                         <>
                             {!isRestrictedWorkspace && (
@@ -357,20 +371,6 @@ const NavBar = () => {
                                     </div>
                                 )}
                                 </div>
-                            )}
-
-                            {!isRestrictedWorkspace && (
-                                <Link
-                                    to="/cart"
-                                    className="navbar-icon-btn navbar-cart"
-                                    aria-label={`Shopping bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
-                                    title="Shopping Bag"
-                                >
-                                    <ShoppingBag size={18} />
-                                    {cartCount > 0 && (
-                                        <span className="navbar-cart-badge">{cartCount}</span>
-                                    )}
-                                </Link>
                             )}
 
                             {!isAdminOnly && (

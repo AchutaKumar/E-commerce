@@ -1,6 +1,7 @@
 import { useCart } from "../context/CardContext.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Lock, ShoppingBag, Trash2, Truck } from "lucide-react";
+import { isAuthenticated } from "../utils/auth.js";
 import ProductImage from "../components/ProductImage.jsx";
 import { usePageTitle } from "../utils/usePageTitle.js";
 import "../static/CartPage.css";
@@ -10,6 +11,7 @@ const FREE_SHIPPING_THRESHOLD = 50;
 function CartPage() {
     const { cartItems, total, removeFromCart, updateQuantity } = useCart();
     const navigate = useNavigate();
+    const loggedIn = isAuthenticated();
 
     usePageTitle("Shopping Bag");
 
@@ -54,7 +56,7 @@ function CartPage() {
                                     <span>Complimentary standard shipping &amp; 30-day returns included.</span>
                                 ) : (
                                     <span>
-                                        Complimentary standard shipping applies on this order (${remainingForFreeShipping.toFixed(2)} toward the $50+ gift tier).
+                                        Complimentary standard shipping applies on this order (₹{remainingForFreeShipping.toFixed(2)} toward the ₹50+ gift tier).
                                     </span>
                                 )}
                             </div>
@@ -80,7 +82,7 @@ function CartPage() {
                                         {item.product_name}
                                     </Link>
                                     <span className="cart-item-unit-price">
-                                        ${parseFloat(item.product_price).toFixed(2)} each
+                                        ₹{parseFloat(item.product_price).toFixed(2)} each
                                     </span>
                                 </div>
 
@@ -109,7 +111,7 @@ function CartPage() {
                                 <div className="cart-item-subtotal-col">
                                     <span className="cart-item-price-label">Subtotal</span>
                                     <span className="cart-item-price-value">
-                                        ${(parseFloat(item.product_price) * item.quantity).toFixed(2)}
+                                        ₹{(parseFloat(item.product_price) * item.quantity).toFixed(2)}
                                     </span>
                                 </div>
 
@@ -135,7 +137,7 @@ function CartPage() {
                             <div className="cart-summary-details">
                                 <div className="summary-row">
                                     <span>Subtotal</span>
-                                    <span>${total.toFixed(2)}</span>
+                                    <span>₹{total.toFixed(2)}</span>
                                 </div>
                                 <div className="summary-row">
                                     <span>Standard Shipping</span>
@@ -143,7 +145,7 @@ function CartPage() {
                                 </div>
                                 <div className="summary-row">
                                     <span>Estimated Tax</span>
-                                    <span>$0.00</span>
+                                    <span>₹0.00</span>
                                 </div>
                             </div>
 
@@ -151,11 +153,14 @@ function CartPage() {
 
                             <div className="summary-total-row">
                                 <span>Total</span>
-                                <span>${total.toFixed(2)}</span>
+                                <span>₹{total.toFixed(2)}</span>
                             </div>
 
-                            <Link to="/checkout" className="btn btn-primary btn-lg btn-full cart-checkout-cta-btn">
-                                Proceed to Checkout
+                            <Link
+                                to={loggedIn ? "/checkout" : "/login"}
+                                className="btn btn-primary btn-lg btn-full cart-checkout-cta-btn"
+                            >
+                                {loggedIn ? "Proceed to Checkout" : "Sign in to Checkout"}
                             </Link>
 
                             <div className="cart-trust-badge">

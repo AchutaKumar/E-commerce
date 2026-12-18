@@ -399,7 +399,7 @@ function CheakoutPage() {
                                     className="btn btn-primary btn-lg btn-full"
                                     disabled={loading}
                                 >
-                                    {loading ? "Placing Order…" : `Confirm & Place Order · $${finalTotal.toFixed(2)}`}
+                                    {loading ? "Placing Order…" : `Confirm & Place Order · ₹${finalTotal.toFixed(2)}`}
                                 </button>
                             </div>
                         </form>
@@ -423,12 +423,12 @@ function CheakoutPage() {
                                     <div className="checkout-item-detail-col">
                                         <span className="checkout-item-name">{item.product_name}</span>
                                         <span className="checkout-item-price-each">
-                                            ${parseFloat(item.product_price).toFixed(2)} each
+                                            ₹{parseFloat(item.product_price).toFixed(2)} each
                                         </span>
                                     </div>
 
                                     <div className="checkout-item-price-subtotal">
-                                        ${(parseFloat(item.product_price) * item.quantity).toFixed(2)}
+                                        ₹{(parseFloat(item.product_price) * item.quantity).toFixed(2)}
                                     </div>
                                 </div>
                             ))}
@@ -439,12 +439,12 @@ function CheakoutPage() {
                         <div className="checkout-cost-details">
                             <div className="cost-row">
                                 <span>Subtotal</span>
-                                <span>${total.toFixed(2)}</span>
+                                <span>₹{total.toFixed(2)}</span>
                             </div>
                             {discountAmount > 0 && (
                                 <div className="cost-row">
                                     <span>Discount ({appliedCoupon?.code})</span>
-                                    <span className="free-shipping-txt">−${discountAmount.toFixed(2)}</span>
+                                    <span className="free-shipping-txt">−₹{discountAmount.toFixed(2)}</span>
                                 </div>
                             )}
                             <div className="cost-row">
@@ -463,7 +463,7 @@ function CheakoutPage() {
 
                         <div className="checkout-final-total-row">
                             <span>Total Due</span>
-                            <span>${finalTotal.toFixed(2)}</span>
+                            <span>₹{finalTotal.toFixed(2)}</span>
                         </div>
                     </div>
                 </aside>

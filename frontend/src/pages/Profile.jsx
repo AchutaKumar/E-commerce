@@ -539,7 +539,7 @@ const Profile = () => {
                                             <div>
                                                 <strong>Order #{order.id} &middot; {order.status_label}</strong>
                                                 <span>
-                                                    {order.tracking_number} &middot; ${parseFloat(order.total_amount).toFixed(2)}
+                                                    {order.tracking_number} &middot; ₹{parseFloat(order.total_amount).toFixed(2)}
                                                 </span>
                                             </div>
                                         </Link>

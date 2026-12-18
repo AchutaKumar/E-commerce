@@ -214,7 +214,7 @@ function AdminOrders() {
                                             <p className="admin-order-sub">
                                                 Customer: <strong>{order.customer_username || order.shipping_name}</strong> &middot; Tracking:{" "}
                                                 <strong>{order.tracking_number}</strong> &middot; Total:{" "}
-                                                <strong>${parseFloat(order.total_amount).toFixed(2)}</strong>
+                                                <strong>₹{parseFloat(order.total_amount).toFixed(2)}</strong>
                                             </p>
                                         </div>
 

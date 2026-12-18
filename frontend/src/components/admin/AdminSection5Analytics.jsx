@@ -133,23 +133,23 @@ const AdminSection5Analytics = () => {
                     <div className="admin-kpi-row">
                         <div className="admin-kpi-card">
                             <span className="admin-kpi-label">Total Revenue</span>
-                            <strong className="admin-kpi-value">${summary.total_revenue}</strong>
+                            <strong className="admin-kpi-value">₹{summary.total_revenue}</strong>
                             <small className="admin-muted-text">{summary.total_orders} orders in range</small>
                         </div>
                         <div className="admin-kpi-card">
                             <span className="admin-kpi-label">Est. Net Profit</span>
-                            <strong className="admin-kpi-value">${summary.net_profit}</strong>
+                            <strong className="admin-kpi-value">₹{summary.net_profit}</strong>
                             <small className="admin-muted-text">After COGS &amp; tax</small>
                         </div>
                         <div className="admin-kpi-card">
                             <span className="admin-kpi-label">Avg Order Value</span>
-                            <strong className="admin-kpi-value">${summary.average_order_value}</strong>
+                            <strong className="admin-kpi-value">₹{summary.average_order_value}</strong>
                             <small className="admin-muted-text">Tax rate: {summary.tax_rate_percent}%</small>
                         </div>
                         <div className="admin-kpi-card">
                             <span className="admin-kpi-label">Conversion &amp; Tax</span>
                             <strong className="admin-kpi-value">{summary.conversion_rate}%</strong>
-                            <small className="admin-muted-text">Tax collected: ${summary.tax_collected}</small>
+                            <small className="admin-muted-text">Tax collected: ₹{summary.tax_collected}</small>
                         </div>
                     </div>
 
@@ -168,7 +168,7 @@ const AdminSection5Analytics = () => {
                                     const pct = Math.max(8, Math.round((Number(day.revenue) / maxDailyRevenue) * 100));
                                     return (
                                         <div key={day.day} className="admin-bar-col">
-                                            <div className="admin-bar-value">${Number(day.revenue).toFixed(0)}</div>
+                                            <div className="admin-bar-value">₹{Number(day.revenue).toFixed(0)}</div>
                                             <div className="admin-bar-track">
                                                 <div className="admin-bar-fill" style={{ height: `${pct}%` }} />
                                             </div>
@@ -190,7 +190,7 @@ const AdminSection5Analytics = () => {
                                             <strong>{item.product__name}</strong>
                                             <small className="admin-muted-text"> · {item.units_sold} sold</small>
                                         </div>
-                                        <strong>${Number(item.revenue || 0).toFixed(2)}</strong>
+                                        <strong>₹{Number(item.revenue || 0).toFixed(2)}</strong>
                                     </li>
                                 ))}
                             </ul>

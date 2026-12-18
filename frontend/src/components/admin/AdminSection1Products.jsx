@@ -561,7 +561,7 @@ const AdminSection1Products = () => {
                             )}
                         </div>
                         <div className="field-group">
-                            <label className="field-label">Price (USD) *</label>
+                            <label className="field-label">Price (INR) *</label>
                             <input
                                 type="number"
                                 step="0.01"
@@ -715,7 +715,7 @@ const AdminSection1Products = () => {
                                                         <small className="admin-muted-text">Tags: {p.tags}</small>
                                                     )}
                                                 </td>
-                                                <td>${Number(p.price).toFixed(2)}</td>
+                                                <td>₹{Number(p.price).toFixed(2)}</td>
                                                 <td>
                                                     <span
                                                         className={`admin-pill ${
@@ -805,7 +805,7 @@ const AdminSection1Products = () => {
                                                     <td>{v.size || "—"}</td>
                                                     <td>{v.color || "—"}</td>
                                                     <td>{v.material || "—"}</td>
-                                                    <td>{Number(v.price_adjustment) >= 0 ? `+$${v.price_adjustment}` : `-$${Math.abs(v.price_adjustment)}`}</td>
+                                                    <td>{Number(v.price_adjustment) >= 0 ? `+₹${v.price_adjustment}` : `-₹${Math.abs(v.price_adjustment)}`}</td>
                                                     <td>{v.stock}</td>
                                                     <td>
                                                         <button

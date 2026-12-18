@@ -1,22 +1,55 @@
 import { createContext, useState, useContext, useEffect, useRef, useCallback } from "react";
-import { authFetch, getAccessToken, isAdminUser, isAuthenticated } from "../utils/auth";
+import { AUTH_CHANGED_EVENT, authFetch, isAdminUser, isAuthenticated } from "../utils/auth";
 import { apiUrl } from "../utils/api";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "./ToastContext";
 
 const CartContext = createContext();
+const GUEST_CART_KEY = "guestCartItems";
+
+function readGuestCart() {
+    try {
+        const raw = localStorage.getItem(GUEST_CART_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function writeGuestCart(items) {
+    try {
+        if (!items || items.length === 0) {
+            localStorage.removeItem(GUEST_CART_KEY);
+        } else {
+            localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+        }
+    } catch {
+        // ignore storage quota errors
+    }
+}
+
+function computeTotal(items) {
+    return (items || []).reduce(
+        (acc, item) => acc + (parseFloat(item.product_price) || 0) * (Number(item.quantity) || 0),
+        0
+    );
+}
 
 export const CartProvider = ({ children }) => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const requestCounter = useRef(0);
     const [cartItems, setCartItems] = useState(() => {
-        try {
-            const saved = localStorage.getItem('cartItems');
-            return saved ? JSON.parse(saved) : [];
-        } catch {
-            return [];
+        if (isAuthenticated()) {
+            try {
+                const saved = localStorage.getItem('cartItems');
+                return saved ? JSON.parse(saved) : [];
+            } catch {
+                return [];
+            }
         }
+        return readGuestCart();
     });
     const cartItemsRef = useRef(cartItems);
     useEffect(() => {
@@ -24,13 +57,23 @@ export const CartProvider = ({ children }) => {
     }, [cartItems]);
     const cartLoadedRef = useRef(false);
     const [total, setTotal] = useState(() => {
-        try {
-            const saved = localStorage.getItem('cartTotal');
-            return saved ? parseFloat(saved) : 0;
-        } catch {
-            return 0;
+        if (isAuthenticated()) {
+            try {
+                const saved = localStorage.getItem('cartTotal');
+                return saved ? parseFloat(saved) : 0;
+            } catch {
+                return 0;
+            }
         }
+        return computeTotal(readGuestCart());
     });
+    const [authEpoch, setAuthEpoch] = useState(0);
+
+    useEffect(() => {
+        const onAuthChanged = () => setAuthEpoch((v) => v + 1);
+        window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+        return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    }, []);
 
     const handleAuthError = (status) => {
         if (status === 401 || status === 403) {
@@ -74,14 +117,33 @@ export const CartProvider = ({ children }) => {
         setTotal(0);
         localStorage.removeItem('cartItems');
         localStorage.removeItem('cartTotal');
+        localStorage.removeItem(GUEST_CART_KEY);
     }, []);
 
-    const token = getAccessToken();
     useEffect(() => {
         let cancelled = false;
         if (isAuthenticated() && !isAdminUser()) {
             cartLoadedRef.current = false;
             (async () => {
+                const guestItems = readGuestCart();
+                if (guestItems.length > 0) {
+                    for (const gItem of guestItems) {
+                        if (cancelled) break;
+                        try {
+                            await authFetch(apiUrl('/api/cart/add/'), {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    product_id: gItem.product,
+                                    quantity: gItem.quantity || 1,
+                                }),
+                            });
+                        } catch {
+                            // continue syncing remaining items
+                        }
+                    }
+                    localStorage.removeItem(GUEST_CART_KEY);
+                }
                 if (!cancelled) {
                     await fetchCart();
                 }
@@ -89,21 +151,33 @@ export const CartProvider = ({ children }) => {
         } else {
             cartLoadedRef.current = true;
             Promise.resolve().then(() => {
-                if (!cancelled) clearCart();
+                if (!cancelled) {
+                    const guestItems = isAdminUser() ? [] : readGuestCart();
+                    cartItemsRef.current = guestItems;
+                    setCartItems(guestItems);
+                    setTotal(computeTotal(guestItems));
+                }
             });
         }
         return () => {
             cancelled = true;
         };
-    }, [token, fetchCart, clearCart]);
+    }, [authEpoch, fetchCart]);
 
     const addToCart = async (product, quantity = 1) => {
-        if (!cartLoadedRef.current) {
+        const loggedIn = isAuthenticated();
+        if (loggedIn && !cartLoadedRef.current) {
             await fetchCart();
         }
 
         const product_id = typeof product === 'object' ? product.id : product;
         const product_name = typeof product === 'object' ? product.name : 'Item';
+        const productStock = typeof product === 'object' && product.stock !== undefined ? Number(product.stock) : null;
+        if (productStock !== null && productStock <= 0) {
+            showToast(`${product_name} is currently out of stock.`, "error");
+            return false;
+        }
+
         const currentCartItems = cartItemsRef.current || cartItems;
         const existingItem = currentCartItems.find(
             item => String(item.product) === String(product_id)
@@ -111,6 +185,25 @@ export const CartProvider = ({ children }) => {
         if (existingItem) {
             showToast(`${product_name} is already in your bag.`, "info");
             return false;
+        }
+
+        if (!loggedIn) {
+            const newItem = {
+                id: `guest-${product_id}`,
+                product: product_id,
+                quantity: quantity,
+                product_name: typeof product === 'object' ? product.name : 'Item',
+                product_price: typeof product === 'object' ? product.price : 0,
+                product_image: typeof product === 'object' ? product.image : null,
+                product_stock: productStock,
+            };
+            const newCartItems = [...currentCartItems, newItem];
+            cartItemsRef.current = newCartItems;
+            setCartItems(newCartItems);
+            setTotal(computeTotal(newCartItems));
+            writeGuestCart(newCartItems);
+            showToast(`Added ${product_name} to your bag.`, "success");
+            return true;
         }
 
         if (typeof product === 'object') {
@@ -123,7 +216,7 @@ export const CartProvider = ({ children }) => {
                 product_image: product.image
             };
             const newCartItems = [...currentCartItems, newItem];
-            const newTotal = newCartItems.reduce((acc, item) => acc + (parseFloat(item.product_price) * item.quantity), 0);
+            const newTotal = computeTotal(newCartItems);
             cartItemsRef.current = newCartItems;
             setCartItems(newCartItems);
             setTotal(newTotal);
@@ -159,13 +252,25 @@ export const CartProvider = ({ children }) => {
     };
 
     const removeFromCart = async (itemId) => {
-        const removedItem = cartItems.find(item => item.id === itemId);
-        const newCartItems = cartItems.filter(item => item.id !== itemId);
-        const newTotal = newCartItems.reduce((acc, item) => acc + (parseFloat(item.product_price) * item.quantity), 0);
+        const current = cartItemsRef.current || cartItems;
+        const removedItem = current.find(item => item.id === itemId);
+        const newCartItems = current.filter(item => item.id !== itemId);
+        const newTotal = computeTotal(newCartItems);
 
         cartItemsRef.current = newCartItems;
         setCartItems(newCartItems);
         setTotal(newTotal);
+
+        if (!isAuthenticated() || String(itemId).startsWith('guest-')) {
+            writeGuestCart(newCartItems);
+            showToast(
+                removedItem?.product_name
+                    ? `Removed ${removedItem.product_name} from your bag.`
+                    : "Item removed from your bag.",
+                "info"
+            );
+            return;
+        }
 
         if (typeof itemId === 'string' && itemId.startsWith('temp-')) {
             return;
@@ -206,10 +311,28 @@ export const CartProvider = ({ children }) => {
             return;
         }
 
-        const newCartItems = cartItems.map(item =>
+        const current = cartItemsRef.current || cartItems;
+        const target = current.find(item => item.id === itemId);
+        if (!isAuthenticated() || String(itemId).startsWith('guest-')) {
+            const maxStock = target?.product_stock;
+            const cappedQty = typeof maxStock === 'number' && maxStock > 0 ? Math.min(quantity, maxStock) : quantity;
+            if (typeof maxStock === 'number' && maxStock > 0 && quantity > maxStock) {
+                showToast(`Only ${maxStock} left in stock.`, "info");
+            }
+            const newCartItems = current.map(item =>
+                item.id === itemId ? { ...item, quantity: cappedQty } : item
+            );
+            cartItemsRef.current = newCartItems;
+            setCartItems(newCartItems);
+            setTotal(computeTotal(newCartItems));
+            writeGuestCart(newCartItems);
+            return;
+        }
+
+        const newCartItems = current.map(item =>
             item.id === itemId ? { ...item, quantity } : item
         );
-        const newTotal = newCartItems.reduce((acc, item) => acc + (parseFloat(item.product_price) * item.quantity), 0);
+        const newTotal = computeTotal(newCartItems);
 
         cartItemsRef.current = newCartItems;
         setCartItems(newCartItems);

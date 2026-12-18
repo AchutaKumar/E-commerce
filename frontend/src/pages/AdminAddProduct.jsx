@@ -129,8 +129,8 @@ const AdminAddProduct = () => {
     const selectedCategoryName =
         categories.find((c) => String(c.id) === String(form.category))?.name || "Category";
     const previewPrice = form.price && !Number.isNaN(parseFloat(form.price))
-        ? `$${parseFloat(form.price).toFixed(2)}`
-        : "$0.00";
+        ? `₹${parseFloat(form.price).toFixed(2)}`
+        : "₹0.00";
 
     return (
         <div className="admin-dashboard-wrapper">
@@ -178,7 +178,7 @@ const AdminAddProduct = () => {
                                     </div>
 
                                     <div className="field-group">
-                                        <label htmlFor="price" className="field-label">Price (USD)</label>
+                                        <label htmlFor="price" className="field-label">Price (INR)</label>
                                         <input
                                             type="number"
                                             id="price"
