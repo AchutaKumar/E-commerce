@@ -44,8 +44,8 @@
   --color-danger-border: #fecdca;
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Manrope', 'Inter', sans-serif;
+  --font-sans: 'Epilogue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Gloock', Georgia, 'Times New Roman', serif;
 
   /* Radii — Architectural Precision */
   --radius-xs: 4px;
@@ -93,6 +93,7 @@ body {
   line-height: 1.55;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
   overflow-x: clip;
 }
 
@@ -497,10 +498,21 @@ img {
   animation: toastSlideIn 220ms var(--ease-out) both;
 }
 
-.toast-item.success { border-left-color: #34a875; }
-.toast-item.error { border-left-color: #e05d53; }
-.toast-item.warning { border-left-color: #e5a93b; }
-.toast-item.info { border-left-color: #d4a373; }
+.toast-item.success {
+  border-left-color: #34a875;
+}
+
+.toast-item.error {
+  border-left-color: #e05d53;
+}
+
+.toast-item.warning {
+  border-left-color: #e5a93b;
+}
+
+.toast-item.info {
+  border-left-color: #d4a373;
+}
 
 .toast-item.error {
   border-left-color: #ef4444;
@@ -520,10 +532,21 @@ img {
   display: flex;
 }
 
-.toast-item.success .toast-icon { color: #52c490; }
-.toast-item.error .toast-icon { color: #f08078; }
-.toast-item.warning .toast-icon { color: #f0bc5e; }
-.toast-item.info .toast-icon { color: #e2b88f; }
+.toast-item.success .toast-icon {
+  color: #52c490;
+}
+
+.toast-item.error .toast-icon {
+  color: #f08078;
+}
+
+.toast-item.warning .toast-icon {
+  color: #f0bc5e;
+}
+
+.toast-item.info .toast-icon {
+  color: #e2b88f;
+}
 
 .toast-item.error .toast-icon {
   color: #f87171;
