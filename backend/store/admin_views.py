@@ -263,13 +263,25 @@ def admin_categories(req):
     name = (req.data.get('name') or '').strip()
     if not name:
         return Response({'error': 'Category name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(name) > 100:
+        return Response({'error': 'Category name must be 100 characters or less.'}, status=status.HTTP_400_BAD_REQUEST)
     if Category.objects.filter(name__iexact=name).exists():
         return Response({'error': 'Category with this name already exists.'}, status=status.HTTP_400_BAD_REQUEST)
 
     parent_id = req.data.get('parent') or None
-    parent = Category.objects.filter(pk=parent_id).first() if parent_id else None
-    collection_tag = (req.data.get('collection_tag') or '').strip()
-    slug = (req.data.get('slug') or '').strip() or _unique_slug(name)
+    parent = None
+    if parent_id:
+        parent = Category.objects.filter(pk=parent_id).first()
+        if parent is None:
+            return Response({'error': 'Selected parent category does not exist.'}, status=status.HTTP_400_BAD_REQUEST)
+    collection_tag = (req.data.get('collection_tag') or '').strip()[:80]
+    raw_slug = (req.data.get('slug') or '').strip()
+    if raw_slug:
+        if Category.objects.filter(slug__iexact=raw_slug).exists():
+            return Response({'error': 'Category with this slug already exists.'}, status=status.HTTP_400_BAD_REQUEST)
+        slug = raw_slug.lower()
+    else:
+        slug = _unique_slug(name)
 
     category = Category.objects.create(
         name=name,

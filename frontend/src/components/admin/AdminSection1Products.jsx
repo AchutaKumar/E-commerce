@@ -68,6 +68,9 @@ const AdminSection1Products = () => {
     const [editingCategoryId, setEditingCategoryId] = useState(null);
     const [categoryForm, setCategoryForm] = useState(EMPTY_CATEGORY_FORM);
     const [savingCategory, setSavingCategory] = useState(false);
+    const [quickCatOpen, setQuickCatOpen] = useState(false);
+    const [quickCatName, setQuickCatName] = useState("");
+    const [savingQuickCat, setSavingQuickCat] = useState(false);
 
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleteReason, setDeleteReason] = useState("");
@@ -366,6 +369,36 @@ const AdminSection1Products = () => {
         }
     };
 
+    const handleQuickCreateCategory = async () => {
+        const trimmed = quickCatName.trim();
+        if (!trimmed || savingQuickCat) {
+            if (!trimmed) showToast("Enter a category name.", "error");
+            return;
+        }
+        setSavingQuickCat(true);
+        try {
+            const res = await authFetch(apiUrl("/api/admin/catalog/categories/"), {
+                method: "POST",
+                body: JSON.stringify({ name: trimmed }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || "Failed to create category.");
+            }
+            setCategories((prev) =>
+                [...prev, data].sort((a, b) => a.name.localeCompare(b.name))
+            );
+            setProductForm((prev) => ({ ...prev, category: String(data.id) }));
+            setQuickCatName("");
+            setQuickCatOpen(false);
+            showToast(`Category "${data.name}" created and selected.`, "success");
+        } catch (err) {
+            showToast(err.message || "Could not create category.", "error");
+        } finally {
+            setSavingQuickCat(false);
+        }
+    };
+
     return (
         <div className="admin-section-content">
             <div className="admin-section-header">
@@ -375,6 +408,17 @@ const AdminSection1Products = () => {
                     <p>Control catalog listings, media &amp; videos, SKUs &amp; variations, category hierarchy, and live stock thresholds.</p>
                 </div>
                 <div className="admin-header-actions">
+                    <button
+                        type="button"
+                        className="btn-admin-ghost"
+                        onClick={() => {
+                            setShowProductForm(false);
+                            setSubTab("categories");
+                        }}
+                    >
+                        <FolderTree size={16} aria-hidden="true" />
+                        <span>Create Category</span>
+                    </button>
                     <button type="button" className="btn-admin-primary" onClick={openAddProduct}>
                         <Plus size={16} aria-hidden="true" />
                         <span>Add Product</span>
@@ -467,7 +511,16 @@ const AdminSection1Products = () => {
                             />
                         </div>
                         <div className="field-group">
-                            <label className="field-label">Category *</label>
+                            <div className="admin-inline-label-row">
+                                <label className="field-label">Category *</label>
+                                <button
+                                    type="button"
+                                    className="admin-inline-text-btn"
+                                    onClick={() => setQuickCatOpen((prev) => !prev)}
+                                >
+                                    {quickCatOpen ? "Cancel" : "+ New Category"}
+                                </button>
+                            </div>
                             <select
                                 className="field-input"
                                 value={productForm.category}
@@ -481,6 +534,31 @@ const AdminSection1Products = () => {
                                     </option>
                                 ))}
                             </select>
+                            {quickCatOpen && (
+                                <div className="admin-quick-category-row">
+                                    <input
+                                        type="text"
+                                        className="field-input"
+                                        placeholder="New category name"
+                                        value={quickCatName}
+                                        onChange={(e) => setQuickCatName(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                handleQuickCreateCategory();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="btn-admin-primary btn-sm"
+                                        onClick={handleQuickCreateCategory}
+                                        disabled={savingQuickCat}
+                                    >
+                                        {savingQuickCat ? "Adding..." : "Add"}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                         <div className="field-group">
                             <label className="field-label">Price (USD) *</label>
